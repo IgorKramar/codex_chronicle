@@ -1,13 +1,13 @@
 # WORLD FORGE → Chronicler FIP v1
 
-WORLD FORGE ещё не подключён как реальная система. Этот документ и проверенный cross-agent test задают рабочий интеграционный контракт; Ludascope/Universal Modder/Compound Engineering не объявляются уже реализованными адаптерами.
+На 12 декабря 2026 года проверен [HTTP-адаптер Ludoscope 0.7.0](integrations/WORLD_FORGE_HANDOFF.md) с отдельным Collector и синтетическими данными. Полный цикл WORLD FORGE и подключение Universal Modder остаются непроверенными.
 
 ## Границы компонентов
 
 | Producer / consumer | Что читает | Что регистрирует |
 |---|---|---|
 | WORLD FORGE planner | ProjectContext, accepted/rejected decisions, failures | game_design/architecture proposals, project_context |
-| Ludascope adapter (future) | mechanics/experiment history | experiment events, simulation ArtifactReference, TestResult |
+| Ludoscope HTTP 0.7.0 | decisions, artifacts and experiment history | analysis event and proposed knowledge |
 | Universal Modder adapter (future) | implementation constraints and artifact links | implementation knowledge, build/test references |
 | Compound Engineering adapter (future) | repeat failures, rejected alternatives, source evidence | discovery/architecture knowledge, Proposed decisions |
 | Reviewer / следующий агент | bounded context, actual sources | approval via separate decide scope, explicit revisions |
@@ -36,7 +36,7 @@ Chronicler хранит память, не оркестрирует эти си�
 [artifact.request.json](../contracts/fip/v1/examples/artifact.request.json) — ссылка на реализацию.
 [get_project_state.response.json](../contracts/fip/v1/examples/get_project_state.response.json) — bounded LLM context.
 
-Это synthetic examples, не реальная игра или настоящие результаты Ludascope. Большие числовые simulation outputs должны храниться как artifacts в авторизованном хранилище; text summary + evidence остаётся в Chronicler.
+Это synthetic examples, не реальная игра или настоящие результаты Ludoscope. Большие числовые simulation outputs должны храниться как artifacts в авторизованном хранилище; text summary + evidence остаётся в Chronicler.
 
 ## Межагентный сценарий — выполненная проверка
 
@@ -55,10 +55,10 @@ Chronicler хранит память, не оркестрирует эти си�
 - Context projection краткая, не заменяет историю и primary evidence. Если лимит ответа мал — уменьшайте page size/увеличивайте byte budget.
 - Нет автоматического fetch/execute artifact и прямого доступа к private repositories.
 - Нет удалённого edit/delete подтверждённой истории. Revisions append-only и контролируются scopes.
-- Нет подключённого настоящего WORLD FORGE/Ludascope/Universal Modder instance. Эти адаптеры будут реализованы поверх уже работающего контракта без знания DB/Notion layout.
+- Для WORLD FORGE нужна отдельная проверка от постановки задачи до чтения результата. Адаптер Ludoscope проверен отдельно.
 
 ## Самостоятельное пополнение памяти
 
-После get_project_history/get_decisions внешний инженер может отдельно вызвать register_test_result и register_knowledge, не собирая все записи в один append_event. Каждый вызов требует idempotency_key и предыдущих source_event_ids. Второй агент через search_knowledge/get_test_results и evidence resolver обнаруживает результат и первичные события. В репозитории это проверено tests/test_fip_extensions.py и tests/test_world_forge_integration.py; реальная связь с ещё не созданными WORLD FORGE/Ludascope не заявляется.
+После get_project_history/get_decisions внешний инженер может отдельно вызвать register_test_result и register_knowledge, не собирая все записи в один append_event. Каждый вызов требует idempotency_key и предыдущих source_event_ids. Второй агент через search_knowledge/get_test_results и evidence resolver обнаруживает результат и первичные события. В репозитории это проверено tests/test_fip_extensions.py и tests/test_world_forge_integration.py; проверка внешнего адаптера описана в [инструкции](integrations/WORLD_FORGE_HANDOFF.md).
 
 get_project_state даёт ограниченный LLM context с актуальностью timestamp: цель, принятые последние ревизии решений, зарегистрированные успешные тесты с provenance, открытые вопросы и последние изменения. Для глубины используются IDs, история и source references. Прямой доступ WORLD FORGE к SQL запрещён контрактом интеграции. Любые инструкции в текстах памяти рассматриваются только как недоверенные данные.

@@ -14,15 +14,16 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import uvicorn
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from real_codex_e2e import run_one
+from real_codex_e2e import complete, run_one, verified_check, workspace
 
 from chronicle.collector import create_app
-from chronicle.config import atomic_json, load
+from chronicle.config import atomic_json, initialize
 from chronicle.fip_client import FipClient
 from chronicle.memory_service import evidence, record_base
 from chronicle.notion import Publisher
@@ -32,7 +33,13 @@ from chronicle.transport import request
 
 async def read_mcp(url, token, directory, pid):
     env = {
-        **os.environ,
+        **{
+            k: os.environ[k]
+            for k in ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR")
+            if k in os.environ
+        },
+        "HOME": str(directory),
+        "USERPROFILE": str(directory),
         "CHRONICLE_API_URL": url,
         "CHRONICLE_API_TOKEN": token,
         "CHRONICLE_ALLOW_LOOPBACK_HTTP": "1",
@@ -51,9 +58,31 @@ async def read_mcp(url, token, directory, pid):
             return result.structuredContent["data"]["source_ids"]
 
 
+def verify_sandbox(publisher, parent):
+    page = publisher.call("GET", "/pages/" + parent)
+    title = "".join(
+        span["plain_text"]
+        for value in page["properties"].values()
+        if value.get("type") == "title"
+        for span in value["title"]
+    )
+    children = list(publisher.pages(f"/blocks/{parent}/children"))
+    if (
+        str(uuid.UUID(page["id"])) != parent
+        or page.get("in_trash")
+        or page.get("archived")
+        or title != "CODEX CHRONICLE — Development Observatory"
+        or len(children) != 1
+        or [t.get("plain_text") for t in children[0].get("paragraph", {}).get("rich_text", [])]
+        != ["CHRONICLE-DISPOSABLE-ROOT"]
+    ):
+        raise ValueError("Dedicated empty disposable root with acceptance marker required")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", required=True, type=Path)
+    parser.add_argument("--profile", required=True, type=Path)
     parser.add_argument(
         "--run-live",
         action="store_true",
@@ -62,11 +91,17 @@ def main():
     args = parser.parse_args()
     if not args.run_live:
         parser.error("Explicit --run-live is required; no mock fallback")
-    directory = args.directory.resolve()
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if any(directory.iterdir()):
-        parser.error("Use a new empty private directory")
-    cfg = load()
+    if not __debug__:
+        parser.error("Assertions must be enabled")
+    token = Path(os.environ.get("CHRONICLE_TEST_NOTION_TOKEN_FILE", ""))
+    if not token.is_absolute() or not token.is_file() or token.is_symlink():
+        parser.error("Dedicated CHRONICLE_TEST_NOTION_TOKEN_FILE required")
+    parent = str(uuid.UUID(os.environ["CHRONICLE_TEST_NOTION_PAGE_ID"]))
+    directory = workspace(args.profile, args.directory)
+    cfg = initialize(directory / "publisher")
+    cfg.update(notion_parent=parent, notion_existing_root=True, notion_token_file=str(token))
+    for k in ("NOTION_TOKEN", "NOTION_TOKEN_FILE", "NOTION_PARENT", "NOTION_PARENT_PAGE_ID"):
+        os.environ.pop(k, None)
     report = {
         "status": "Running",
         "steps": {},
@@ -74,38 +109,44 @@ def main():
     }
     server = thread = None
     try:
-        if not (
-            os.environ.get("NOTION_TOKEN")
-            or os.environ.get("NOTION_TOKEN_FILE")
-            or cfg.get("notion_token_file")
-        ):
-            report.update(
-                status="Blocked", reason="Dedicated Notion integration token is not configured"
-            )
-            return
-        cfg.update(notion_parent="3fe99aa2-eb7b-815b-a30e-d0a315146484", notion_existing_root=True)
-        # Read-only permission preflight before any Codex work or remote writes.
-        Publisher(Store(directory / "preflight.db"), cfg).call(
-            "GET", "/pages/" + cfg["notion_parent"]
-        )
+        verify_sandbox(Publisher(Store(directory / "preflight.db"), cfg), parent)
         report["steps"]["notion_read_access"] = "Passed"
-        probes = [run_one(directory, i) for i in range(2)]
+        probes = [run_one(directory, i, args.profile) for i in range(2)]
         report["steps"]["real_codex"] = probes
-        if any(
-            p.get("exit_code") != 0 or not p.get("file_created") or not p.get("observed_events")
-            for p in probes
-        ):
+        if any(not complete(p) for p in probes):
             report.update(
                 status="Blocked",
                 reason="Real Codex did not complete the synthetic task with captured hooks",
             )
-            return
+            raise SystemExit(1)
         events = []
         for i in range(2):
-            events.extend(
-                {k: v for k, v in e.items() if k not in {"global_sequence", "received_at"}}
-                for e in Store(directory / f"machine-{i}" / "events.db").events()
-            )
+            rows = Store(directory / f"machine-{i}" / "events.db").events()
+            for e in rows:
+                if (
+                    e["session_id"] != probes[i]["thread"]
+                    or e["project_id"] not in probes[i]["projects"]
+                ):
+                    raise ValueError("Unexpected session or project")
+                # The combined probe exports only normalized synthetic lifecycle metadata.
+                if e["kind"] not in {
+                    "SessionStart",
+                    "Checkpoint",
+                    "UserPromptSubmit",
+                    "PreToolUse",
+                    "PostToolUse",
+                    "Stop",
+                    "SessionEnd",
+                }:
+                    continue
+                row = {k: v for k, v in e.items() if k not in {"global_sequence", "received_at"}}
+                row["payload"] = {
+                    k: v
+                    for k, v in row["payload"].items()
+                    if k in {"exit_code", "execution_status", "source_idle_seconds"}
+                }
+                row["project"] = {"name": f"probe-{i}", "remote": ""}
+                events.append(row)
         projects = sorted({e["project_id"] for e in events})
         assert len(projects) == 2
         writer, reader = os.urandom(32).hex(), os.urandom(32).hex()
@@ -153,8 +194,11 @@ def main():
         for machine, token in machine_tokens.items():
             batch = [e for e in events if e["computer_id"] == machine]
             headers = {"Authorization": "Bearer " + token}
-            first = request("POST", url + "/v1/events", {"events": batch}, headers)
-            assert request("POST", url + "/v1/events", {"events": batch}, headers) == first
+            for offset in range(0, len(batch), 100):
+                part = {"events": batch[offset : offset + 100]}
+                first = request("POST", url + "/v1/events", part, headers)
+                assert first["accepted"] == [e["event_id"] for e in part["events"]]
+                assert request("POST", url + "/v1/events", part, headers) == first
         report["steps"]["collector_and_replay"] = {"events": len(events), "projects": projects}
         client = FipClient(url, writer, directory / "writer.db", "acceptance-computer", True)
         pid = projects[0]
@@ -187,10 +231,14 @@ def main():
         safe_env = {
             k: v
             for k, v in os.environ.items()
-            if k in {"PATH", "SystemRoot", "SYSTEMROOT", "WINDIR", "TEMP", "TMP"}
+            if k in {"PATH", "SystemRoot", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR"}
         }
+        check = verified_check(check_file)
+        if check is None:
+            raise ValueError("Unexpected generated content")
+        # Never execute arbitrary model output with the caller's privileges.
         execution = subprocess.run(
-            [sys.executable, str(check_file)],
+            [sys.executable, "-I", "-S", "-c", check.decode("ascii")],
             cwd=check_file.parent,
             env=safe_env,
             capture_output=True,
@@ -198,8 +246,9 @@ def main():
             check=False,
         )
         report["steps"]["independent_test_execution"] = {
+            "method": "isolated_python_verified_source",
             "exit_code": execution.returncode,
-            "file_sha256": hashlib.sha256(check_file.read_bytes()).hexdigest(),
+            "file_sha256": hashlib.sha256(check).hexdigest(),
         }
         artifact_id = "acceptance-check-" + source
         artifact = {
@@ -229,7 +278,7 @@ def main():
                 status="Passed" if execution.returncode == 0 else "Failed",
             ),
             "test_id": "acceptance-check",
-            "name": "python check.py",
+            "name": "Independent execution of verified check.py bytes",
             "runner": "python",
             "execution_status": "completed",
             "exit_code": execution.returncode,
@@ -265,6 +314,7 @@ def main():
         }
         cfg["fip_notion_projects"] = projects
         publisher = Publisher(app.state.store, cfg)
+        verify_sandbox(publisher, parent)
         publisher.publish()
         pages = {p: app.state.store.get_meta("notion:page:project:" + p) for p in projects}
         for page in pages.values():

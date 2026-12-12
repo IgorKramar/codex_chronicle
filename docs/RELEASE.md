@@ -1,4 +1,12 @@
-# 0.3.0a1 · Local preview
+# 0.3.0a2 · Engineering preview
+
+[Changes and acceptance](phase2.md) · [Upgrade and rollback](guide.md) · [Обновление и откат](guide.ru.md)
+
+Stage only. No publication or tag. Python version 0.3.0a2, plugin version 0.3.0-alpha.2 and FIP contracts 1.0.0. Confirm the [distribution terms](rights.md), live acceptance, matching 12-hour evidence and owner authorization before release. The earlier preview notes below are historical.
+
+Изменения для автора и открытые вопросы приведены в [реестре проверок](https://github.com/IgorKramar/codex_chronicle/issues/6). Сборки подготовлены для проверки. Предыдущие объявления ниже относятся к прежней версии.
+
+## 0.3.0a1 · Local preview
 
 [Verification and limitations](preview.md) · [Upgrade and rollback](guide.md) · [Порядок обновления](guide.ru.md)
 

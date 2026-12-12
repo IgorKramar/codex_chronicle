@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "conductor.checkpoint.v1 decoded AgentEvent summary",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {"id": {"type": "string", "pattern": "^[A-Za-z0-9_.:@/-]{1,128}$", "maxLength": 128}},
+  "properties": {
+    "mission_id": {"$ref": "#/$defs/id"},
+    "task_id": {"$ref": "#/$defs/id"},
+    "attempt_id": {"$ref": "#/$defs/id"},
+    "correlation_id": {"$ref": "#/$defs/id"},
+    "checkpoint_id": {"$ref": "#/$defs/id"},
+    "phase": {"enum": ["started", "progress", "completed", "failed", "interrupted", "acceptance_evidence"]}
+  },
+  "required": ["mission_id", "task_id", "attempt_id", "correlation_id", "checkpoint_id", "phase"]
+}

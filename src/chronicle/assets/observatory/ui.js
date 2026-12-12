@@ -14,6 +14,51 @@ const icons = [
 ];
 const ru = {
   Overview: "Обзор",
+  "Newest receipts": "Сначала новые поступления",
+  "Oldest receipts": "Сначала ранние поступления",
+  "Any source": "Все источники",
+  "From (UTC)": "С (UTC)",
+  "Through (UTC)": "По (UTC)",
+  "Clear filters": "Сбросить фильтры",
+  "Start date must not follow end date.": "Начальная дата должна быть не позже конечной.",
+  "Previous": "Назад",
+  "Next": "Далее",
+  "Continue scan": "Продолжить поиск",
+  "No matches in this batch. Continue to search older or newer receipts.":
+    "В этой части журнала совпадений нет. Продолжи поиск по следующим записям.",
+  "Snapshot": "Снимок",
+  "Projection limited to recent receipts. Open Timeline to search history.":
+    "Сводка учитывает только последние поступления. Для поиска по истории открой хронологию.",
+  "History unavailable or cursor expired. Refresh to restart.":
+    "История недоступна или срок действия запроса истёк. Нажми «Обновить», чтобы начать заново.",
+  "Retry": "Повторить",
+  "Oldest pending age (min)": "Время ожидания в очереди, мин",
+  "Timeline for session": "Хронология сессии",
+  "Journal": "Журнал",
+  "Project picker limited. Enter an exact project ID below.":
+    "В списке показана часть проектов. Ниже можно указать точный код проекта.",
+  "Apply project": "Выбрать проект",
+  "Search covers displayed fields only. Detail values stop at 800 characters.":
+    "Поиск учитывает только видимые поля. В каждом поле подробностей доступны первые 800 символов.",
+
+  "Records reviewed": "Просмотрено записей",
+  artifact_id: "Идентификатор артефакта",
+  artifact_type: "Тип артефакта",
+  source_event_ids: "Связанные события",
+  decision_id: "Идентификатор решения",
+  supersedes: "Заменяет",
+  execution_status: "Статус выполнения",
+  test_runner: "Инструмент проверки",
+  exit_code: "Код завершения",
+  revision: "Версия записи",
+  agent: "Агент",
+  task: "Задача",
+  last_activity: "Последняя активность",
+  summary: "Описание",
+  "Receipt order": "Порядок поступления",
+  "Sync needs attention": "Проверь синхронизацию",
+  "Receipt time and event time can differ. Dates filter event time.":
+    "Время поступления и события могут различаться. Даты относятся ко времени события.",
   Projects: "Проекты",
   Agents: "Агенты",
   Timeline: "Хронология",
@@ -127,9 +172,20 @@ let data,
   error,
   page = "Overview",
   project = "",
-  visible = 50;
+  historyPage,
+  historyError,
+  historyBusy = false,
+  requestID = 0,
+  controller,
+  timer,
+  trail = [],
+  sessionFilter;
+const searching = () => page === "Timeline" || page === "Knowledge";
 const t = (s) => (russian && Object.hasOwn(ru, s) ? ru[s] : s);
-const iso = (value) => new Date(value).toISOString();
+const iso = (value) => {
+  const d = new Date(value);
+  return Number.isFinite(d.getTime()) ? d.toISOString() : "————-——-——T——:——:——Z";
+};
 const time = (value) => iso(value).slice(11, 19);
 const stamp = (value) => iso(value).slice(0, 19).replace("T", " ") + " UTC";
 const unique = (values) => [...new Set(values.filter(Boolean))];
@@ -175,14 +231,20 @@ function options(id, label, values) {
   select.replaceChildren(...values.map(([value, name]) => new Option(name, value)));
   if (values.some(([v]) => v === old)) select.value = old;
 }
-function go(next, pid = project, query = "") {
+function go(next, pid = project, query = "", session = null) {
   if ($("#heading").closest("dialog").open) $("dialog").close();
   page = next;
   project = pid;
-  visible = 50;
+  cancelHistory();
+  sessionFilter = session;
   $("#query").value = query;
-  $("#kind").value = $("#group").value = "";
-  render();
+  $("#kind").value = $("#group").value = $("#source").value = "";
+  $("#order").value = "desc";
+  $("#start").value = $("#end").value = "";
+  historyPage = historyError = null;
+  trail = [];
+  if (searching() && data) loadHistory();
+  else render();
   $("h1").focus();
   window.scrollTo(0, 0);
 }
@@ -219,7 +281,7 @@ function show(title, rows, links = []) {
   $("#close").focus();
 }
 function inspect(e) {
-  const related = data.events.filter(
+  const related = (historyPage?.events || data.events).filter(
     (other) =>
       other.project === e.project &&
       other !== e &&
@@ -243,6 +305,7 @@ function inspect(e) {
       ["Status", e.conflict ? t("Conflict") : t(e.status)],
       ["Source", t(e.source)],
       ["Source ID", e.id],
+      ["Journal", e.ledger],
       ["Time", stamp(e.at)],
       ["Received", stamp(e.received)],
       ["Project ID", e.project],
@@ -258,37 +321,34 @@ function inspect(e) {
 function eventsTable(events) {
   const group = $("#group").value;
   const buckets = new Map();
-  for (const e of events.slice(0, visible)) {
+  for (const e of events) {
     const key = group === "day" ? iso(e.at).slice(0, 10) : group === "agent" ? e.agent || "—" : "";
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(e);
   }
   for (const [label, items] of buckets) {
     if (label) $("#content").append(node("h3", label));
-    row($("#content"), ["UTC", "Project", "Agent", "Type", "Summary"].map(t));
+    const columns = ["UTC", "Project", "Agent", "Type"];
+    if (searching()) columns.push("Source");
+    row($("#content"), [...columns, "Summary"].map(t), null, searching() ? "history" : "");
     for (const e of items) {
       const status = e.conflict ? "Conflict" : e.status;
       const title = [t(status), e.title].filter(Boolean).join(" · ");
       row(
         $("#content"),
         [
-          node("time", time(e.at)),
+          node("time", searching() ? stamp(e.at).slice(0, 19) : time(e.at)),
           projectName(e.project),
           e.agent,
           node("span", e.kind, "mono"),
-          node("span", title || t(e.source), tone(status)),
+          ...(searching() ? [t(e.source)] : []),
+          node("span", title || (searching() ? e.id : t(e.source)), tone(status)),
         ],
         () => inspect(e),
+        searching() ? "history" : "",
       );
     }
   }
-  if (events.length > visible)
-    $("#content").append(
-      action(t("Show more") + " (" + visible + " " + t("of") + " " + events.length + ")", () => {
-        visible += 50;
-        render();
-      }),
-    );
 }
 function sessionsTable(sessions, events) {
   row($("#content"), ["Agent", "Machine", "Project", "Status", "Last activity"].map(t), null, "sessions");
@@ -327,6 +387,7 @@ function sessionsTable(sessions, events) {
             ["Last activity", stamp(s.at)],
           ],
           [
+            action(t("Timeline for session"), () => go("Timeline", s.project, "", s)),
             node("h3", t("Session history")),
             ...history.map((e) => action(time(e.at) + "  " + e.kind + "  " + e.title, () => inspect(e))),
           ],
@@ -397,6 +458,8 @@ function systemPanel(s) {
       ["Awaiting delivery", s.pending ?? unknown],
       ["Retrying", s.retries ?? unknown],
       ["Oldest pending receipt", s.oldest && stamp(s.oldest)],
+      ["Oldest pending age (min)", s.oldest && (Date.parse(data.at) >= Date.parse(s.oldest)
+        ? Math.floor((Date.parse(data.at) - Date.parse(s.oldest)) / 60000) : unknown)],
       ["Last sync", last(s.connection)],
       ["Last error", last(s.last_error)],
       ["Notion", config(s.notion)],
@@ -412,12 +475,16 @@ function body(events, sessions) {
   const projects = unique(events.map((e) => e.project));
   const recent = sessions.filter((s) => s.status === "Running");
   if (page === "System") return systemPanel(data.system);
+  if (searching() && !events.length && historyPage.next) {
+    out.append(node("p", t("No matches in this batch. Continue to search older or newer receipts."), "empty"));
+    return;
+  }
   if (!events.length || (page === "Agents" && !sessions.length)) {
     out.append(
       node(
         "div",
         t(
-          !data.events.length && !data.scope
+          !data.events.length && !data.scope && !searching()
             ? "No activity yet. Start an agent and drain the spool with chronicle agent --once."
             : "No matching records. Clear the filters or select another project.",
         ),
@@ -532,17 +599,24 @@ function render() {
   $("#project").hidden = $("#filters").hidden = true;
   $("#mode").textContent = "";
   if (!data) return;
-  const search = page === "Timeline" || page === "Knowledge";
+  const search = searching();
   $("#mode").textContent = t(data.demo ? "Demo" : "Local");
   $("#project").hidden = page === "System";
   $("#filters").hidden = !search;
-  const status = [t("Updated") + " " + stamp(data.at)];
-  if (data.limited) status.push(t("Showing latest") + " " + data.window + " " + t("per journal"));
+  const status = [search && historyPage ? t("Snapshot") + " " + stamp(historyPage.at) : t("Updated") + " " + stamp(data.at)];
+  if (!search && data.limited && page !== "System")
+    status.push(t("Projection limited to recent receipts. Open Timeline to search history."));
+  if (search && data.project_limit) status.push(t("Project picker limited. Enter an exact project ID below."));
+  const degraded = data.system.retries || data.system.connection?.status === "failed";
+  $("#status").classList.toggle("warning", Boolean((degraded && !search) || historyError));
+  if (degraded && !search) status.push(t("Sync needs attention"));
   if (page === "System") status.push(t(data.scope ? "Current selection" : "Device-wide diagnostics"));
   $("#status").textContent = status.join("   ·   ");
   names.clear();
   for (const e of data.events)
     if (!names.has(e.project) || names.get(e.project) === e.project) names.set(e.project, e.name);
+  if (search)
+    for (const id of data.projects) if (!names.has(id)) names.set(id, id);
   if (data.scope) project = data.scope;
   if (project && !names.has(project)) names.set(project, project);
   options("#project", "Project", [
@@ -562,35 +636,141 @@ function render() {
     $("#query").setAttribute("aria-label", $("#query").placeholder);
     options("#kind", "Type", [
       ["", t("All types")],
-      ...unique(events.map((e) => e.kind)).map((k) => [k, k]),
+      ...data.kinds.map((k) => [k, k]),
     ]);
     options("#group", "No grouping", [
       ["", t("No grouping")],
       ["day", t("By day")],
       ["agent", t("By agent")],
     ]);
-    const q = $("#query").value.trim().toLowerCase().split(/\s+/);
-    events = events.filter((e) => {
-      const text = [
-        e.id,
-        e.name,
-        e.project,
-        e.agent,
-        e.session,
-        e.title,
-        e.source,
-        e.kind,
-        e.status,
-        ...Object.values(e.details),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return (!$("#kind").value || e.kind === $("#kind").value) && q.every((word) => text.includes(word));
-    });
+    options("#source", "Source", [
+      ["", t("Any source")],
+      ...["observed", "agent_reported", "derived"].map((k) => [k, t(k)]),
+    ]);
+    options("#order", "Receipt order", [
+      ["desc", t("Newest receipts")],
+      ["asc", t("Oldest receipts")],
+    ]);
+    $("#exact").hidden = !data.project_limit || Boolean(data.scope);
+    $("#exact-label").textContent = t("Project ID");
+    $("#apply-project").textContent = t("Apply project");
+    $("#from-label").textContent = t("From (UTC)");
+    $("#to-label").textContent = t("Through (UTC)");
+    $("#clear").textContent = t("Clear filters");
+    $("#content").setAttribute("aria-busy", String(historyBusy));
+    if (sessionFilter) $("#content").append(node("p", t("Session") + " · " + sessionFilter.session));
+    if (historyError) {
+      $("#status").textContent = t(historyError);
+      $("#content").append(action(t("Retry"), () => loadHistory()));
+      return;
+    }
+    if (historyBusy || !historyPage) {
+      $("#status").textContent = t("Loading");
+      return;
+    }
+    const hint = $("#query").value
+      ? "Search covers displayed fields only. Detail values stop at 800 characters."
+      : "Receipt time and event time can differ. Dates filter event time.";
+    $("#content").append(node("p", t(hint), "muted"));
+    events = historyPage.events;
   }
   body(events, sessions);
+  if (search) {
+    const pager = node("div", "", "pager");
+    pager.append(node("span", t("Records reviewed") + " · " + historyPage.scanned + " / " + t("Events") + " · " + events.length));
+    if (trail.length)
+      pager.append(action(t("Previous"), () => loadHistory(trail[trail.length - 1], -1), ""));
+    if (historyPage.next)
+      pager.append(action(t(events.length ? "Next" : "Continue scan"), () => loadHistory(historyPage.next, 1), ""));
+    $("#content").append(pager);
+  }
+}
+function cancelHistory() {
+  requestID++;
+  clearTimeout(timer);
+  controller?.abort();
+  historyBusy = false;
+  $("#content").setAttribute("aria-busy", "false");
+}
+async function loadHistory(cursor = "", move = 0) {
+  cancelHistory();
+  const id = requestID;
+  controller = new AbortController();
+  const params = {
+    project: data.scope || project,
+    view: page === "Knowledge" ? "memory" : "all",
+    order: $("#order").value || "desc",
+    query: $("#query").value,
+    kind: $("#kind").value,
+    source: $("#source").value,
+    start: $("#start").value,
+    end: $("#end").value,
+    cursor,
+  };
+  if (sessionFilter)
+    Object.assign(params, {
+      session: sessionFilter.session,
+      computer: sessionFilter.computer || "",
+      ledger: sessionFilter.computer === null ? "fip_records" : "events",
+      agent: sessionFilter.agent || "",
+    });
+  if (params.end && params.start > params.end) {
+    historyError = "Start date must not follow end date.";
+    return render();
+  }
+  historyBusy = true;
+  historyError = null;
+  render();
+  try {
+    let result, first;
+    let reviewed = 0;
+    for (let i = 0; i < 8; i++) {
+      const res = await fetch("/history", {
+        method: "POST",
+        body: JSON.stringify(params),
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error();
+      result = await res.json();
+      if (id !== requestID) return;
+      if (!first) first = result.cursor;
+      reviewed += result.scanned;
+      if (result.events.length || !result.next) break;
+      $("#status").textContent = t("Loading") + " · " + t("Records reviewed") + " · " + reviewed;
+      params.cursor = result.next;
+    }
+    result.scanned = reviewed;
+    result.cursor = first;
+    if (move === 1) {
+      trail.push(historyPage.cursor);
+      if (trail.length > 12) trail.shift();
+    } else if (move === -1) trail.pop();
+    else trail = [];
+    historyPage = result;
+    const conflicts = new Set(data.events.filter(e => e.conflict).map(e => e.id));
+    for (const e of result.events)
+      if (e.ledger === "events" && conflicts.has(e.id)) e.conflict = true;
+  } catch {
+    if (id !== requestID) return;
+    historyError = "History unavailable or cursor expired. Refresh to restart.";
+  }
+  historyBusy = false;
+  render();
+  if (move) {
+    $("h1").focus();
+    window.scrollTo(0, 0);
+  }
 }
 async function refresh() {
+  cancelHistory();
+  $("dialog").close();
+  historyPage = historyError = null;
+  data = error = null;
+  render();
   if (!token) {
     error = "Open the private link printed by Chronicle.";
     return render();
@@ -606,7 +786,8 @@ async function refresh() {
     if (!res.ok) throw new Error();
     data = await res.json();
     error = null;
-    render();
+    if (searching()) await loadHistory();
+    else render();
   } catch {
     data = null;
     error = "Cannot read the journal. Check the process, file and permissions, then refresh.";
@@ -626,16 +807,28 @@ $("#theme").onclick = () => {
 $("#refresh").onclick = refresh;
 $("#close").onclick = () => $("dialog").close();
 $("#project").onchange = (e) => go(page, e.target.value);
-$("#query").oninput =
-  $("#kind").onchange =
-  $("#group").onchange =
-    () => {
-      visible = 50;
-      render();
-    };
+$("#clear").onclick = () => go(page);
+$("#apply-project").onclick = () => {
+  const pid = $("#pid").value.trim();
+  $("#pid").value = "";
+  go(page, pid);
+};
+$("#pid").onkeydown = (event) => {
+  if (event.key === "Enter") $("#apply-project").click();
+};
+$("#group").onchange = render;
+for (const id of ["#kind", "#source", "#start", "#end", "#order"])
+  $(id).onchange = () => loadHistory();
+$("#query").oninput = () => {
+  cancelHistory();
+  historyBusy = true;
+  historyError = null;
+  render();
+  timer = setTimeout(() => loadHistory(), 180);
+};
 document.addEventListener("keydown", (e) => {
   if (
-    e.key === "/" &&
+    data && e.key === "/" &&
     !e.metaKey &&
     !e.altKey &&
     !e.ctrlKey &&

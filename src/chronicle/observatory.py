@@ -3,6 +3,7 @@
 import datetime as dt
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 import tempfile
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import home, load
+from .observatory_history import KINDS, Cursors, InvalidQuery, history_page, validate, where_project
 from .privacy import redact
 from .state import build_state
 
@@ -46,6 +48,7 @@ def _event(event):
             "exit_code",
             "source_idle_seconds",
             "model",
+            "execution_status",
         )
         if key in p
     }
@@ -84,6 +87,11 @@ def _record(kind, r):
         "rationale",
         "consequences",
         "test_id",
+        "runner",
+        "event_type",
+        "artifact_id",
+        "artifact_type",
+        "sha256",
         "execution_status",
         "exit_code",
         "current_goal",
@@ -145,7 +153,45 @@ def _fip_sessions(events, clock, stale):
     return list(sessions.values())
 
 
-def snapshot(database, project=None, cfg=None, demo=False):
+def _diagnostic(meta):
+    """Only coarse status and timestamps, never arbitrary error strings or URLs."""
+    safe: dict[str, Any] = {}
+    if not isinstance(meta, dict):
+        return safe
+    code = meta.get("code")
+    if isinstance(code, str) and re.fullmatch(r"[a-zA-Z_]{1,60}", code):
+        safe["code"] = code
+    if meta.get("status") in ("connected", "failed"):
+        safe["status"] = meta["status"]
+    if type(meta.get("status_code")) is int and 100 <= meta["status_code"] <= 599:
+        safe["status_code"] = meta["status_code"]
+    at = meta.get("at")
+    try:
+        if isinstance(at, str):
+            stamp = dt.datetime.fromisoformat(at)
+            if stamp.tzinfo is not None:
+                safe["at"] = stamp.astimezone(dt.UTC).isoformat()
+        elif isinstance(at, float | int) and not isinstance(at, bool):
+            safe["at"] = dt.datetime.fromtimestamp(at, dt.UTC).isoformat()
+    except (OSError, OverflowError, ValueError):
+        pass
+    return safe
+
+
+def _project_row(row, grouped=None):
+    data = json.loads(row["body"])
+    if row["project_id"] != data["project_id"]:
+        raise ValueError("Inconsistent project")
+    if row["ledger"] == "events":
+        if grouped is not None:
+            grouped.setdefault(data["project_id"], []).append(data)
+        item = _event(data)
+    else:
+        item = _record(row["kind"], data)
+    return dict(item, received=row["received_at"], ledger=row["ledger"])
+
+
+def snapshot(database, project=None, cfg=None, demo=False, *, history=None, cursors=None):
     """Project scope precedes LIMIT. Never open a writable connection or run setup."""
     clock = dt.datetime.now(dt.UTC)
     result: dict[str, Any] = dict(
@@ -157,8 +203,15 @@ def snapshot(database, project=None, cfg=None, demo=False):
         at=clock.isoformat(),
         scope=project,
         window=WINDOW,
+        kinds=KINDS,
+        projects=[],
     )
     if database is None:
+        if history is not None:
+            validate(history, project)
+            if history.get("cursor"):
+                raise InvalidQuery()
+            return dict(events=[], cursor=None, next=None, at=clock.isoformat(), scanned=0)
         return result
     with closing(
         sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
@@ -167,28 +220,32 @@ def snapshot(database, project=None, cfg=None, demo=False):
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
-        conditions, args = [], []
-        if project is not None:
-            conditions.append("project_id=?")
-            args.append(project)
         projects = (cfg or {}).get("projects", {})
         excluded = [k for k, v in projects.items() if v.get("policy") == "exclude"]
-        if excluded:
-            conditions.append("project_id NOT IN (" + ",".join("?" for _ in excluded) + ")")
-            args.extend(excluded)
+        tables = ["events"]
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fip_records'"
+        ).fetchone():
+            tables.append("fip_records")
+        if history is not None:
+            stat = database.stat()
+            return history_page(
+                db,
+                tables,
+                project,
+                excluded,
+                history,
+                cursors,
+                (stat.st_dev, stat.st_ino),
+                _project_row,
+            )
+
+        conditions, args = where_project(project, excluded)
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
         grouped: dict[str, list] = {}
-        for table in ("events", "fip_records"):
-            if (
-                table == "fip_records"
-                and not db.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fip_records'"
-                ).fetchone()
-            ):
-                continue
+        for table in tables:
             rows = db.execute(
-                "SELECT project_id,kind,body,received_at FROM "
-                + table
+                f"SELECT project_id,kind,body,received_at,'{table}' AS ledger FROM {table}"
                 + where
                 + " ORDER BY seq DESC LIMIT ?",
                 [*args, WINDOW + 1],
@@ -197,15 +254,19 @@ def snapshot(database, project=None, cfg=None, demo=False):
                 if index == WINDOW:
                     result["limited"] = True
                     break
-                data = json.loads(row["body"])
-                if row["project_id"] != data["project_id"]:
-                    raise ValueError("Inconsistent project")
-                if table == "events":
-                    grouped.setdefault(data["project_id"], []).append(data)
-                    item = _event(data)
-                else:
-                    item = _record(row["kind"], data)
-                result["events"].append(dict(item, received=row["received_at"]))
+                result["events"].append(_project_row(row, grouped))
+            result["projects"].extend(
+                r[0]
+                for r in db.execute(
+                    f"SELECT DISTINCT project_id FROM {table}"
+                    + where
+                    + " ORDER BY project_id LIMIT 501",
+                    args,
+                )
+            )
+        result["projects"] = sorted(set(result["projects"]))
+        result["project_limit"] = len(result["projects"]) > 500
+        result["projects"] = result["projects"][:500]
         system = result["system"]
         if cfg is not None:
             system.update(
@@ -233,9 +294,7 @@ def snapshot(database, project=None, cfg=None, demo=False):
                 "SELECT key,value FROM meta WHERE key IN ('last_error','connection','publisher_error','notion:last_publish')"
             ):
                 meta = json.loads(row["value"])
-                system[row["key"]] = {
-                    k: meta[k] for k in ("at", "code", "status", "status_code") if k in meta
-                }
+                system[row["key"]] = _diagnostic(meta)
     result["sessions"].extend(
         _fip_sessions(result["events"], clock, (cfg or {}).get("stale_seconds", 1800))
     )
@@ -243,7 +302,7 @@ def snapshot(database, project=None, cfg=None, demo=False):
         state = build_state(list(reversed(events)), (cfg or {}).get("stale_seconds", 1800), clock)
         conflicts = {eid for ids in state["decision_conflicts"].values() for eid in ids}
         for item in result["events"]:
-            if item["project"] == pid and item["id"] in conflicts:
+            if item["ledger"] == "events" and item["project"] == pid and item["id"] in conflicts:
                 item["conflict"] = True
         for session in state["sessions"]:
             source = next(e for e in events if e["event_id"] == session["event_ids"][-1])
@@ -264,6 +323,7 @@ def snapshot(database, project=None, cfg=None, demo=False):
 
 def server(read, port=0):
     key = secrets.token_urlsafe(32)
+    cursors = Cursors()
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 4
@@ -287,22 +347,50 @@ def server(read, port=0):
             self.wfile.write(content)
 
         def do_GET(self):
-            if (
-                self.headers.get_all("Host") != [host]
-                or self.headers.get("Origin", origin) != origin
-            ):
+            self.route(False)
+
+        def do_POST(self):
+            self.route(True)
+
+        def route(self, history):
+            if self.headers.get_all("Host") != [host] or self.headers.get_all(
+                "Origin", [origin]
+            ) != [origin]:
                 return self.send(403)
-            if self.path in FILES:
+            if not history and self.path in FILES:
                 name, mime = FILES[self.path]
                 return self.send(200, (ASSETS / name).read_bytes(), mime)
-            if self.path != "/snapshot":
+            if self.path != ("/history" if history else "/snapshot"):
                 return self.send(404)
-            if not hmac.compare_digest(
+            if len(self.headers.get_all("Authorization", [])) != 1 or not hmac.compare_digest(
                 self.headers.get("Authorization", "").encode(), ("Bearer " + key).encode()
             ):
                 return self.send(403)
             try:
-                content = json.dumps(read(), allow_nan=False).encode()
+                if history:
+                    size = self.headers.get("Content-Length", "")
+                    if (
+                        self.headers.get("Transfer-Encoding")
+                        or self.headers.get_all("Content-Length") != [size]
+                        or not size.isascii()
+                        or not size.isdigit()
+                        or len(size) > 4
+                        or not 1 <= int(size) <= 8192
+                        or self.headers.get_content_type() != "application/json"
+                    ):
+                        return self.send(400)
+                    try:
+                        params = json.loads(self.rfile.read(int(size)).decode("utf-8"))
+                    except (ValueError, RecursionError):
+                        return self.send(400)
+                    if not isinstance(params, dict):
+                        return self.send(400)
+                    result = read(history=params, cursors=cursors)
+                else:
+                    result = read()
+                content = json.dumps(result, allow_nan=False).encode()
+            except InvalidQuery:
+                return self.send(400)
             except (
                 OSError,
                 sqlite3.Error,
@@ -334,14 +422,17 @@ def serve(demo=False, port=0, project=None, database=None):
             database = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "demo.db"
             demo_cfg = populate(database)
 
-        def read():
+        def read(**kwargs):
             if demo:
-                return snapshot(database, project, demo_cfg, True)
+                return snapshot(database, project, demo_cfg, True, **kwargs)
             if database is not None:
-                return snapshot(database, project)
+                return snapshot(database, project, **kwargs)
             journal = home() / "events.db"
             return snapshot(
-                journal if journal.exists() else None, project, load() if journal.exists() else None
+                journal if journal.exists() else None,
+                project,
+                load() if journal.exists() else None,
+                **kwargs,
             )
 
         httpd, url = server(read, port)

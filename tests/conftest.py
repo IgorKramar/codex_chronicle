@@ -10,6 +10,14 @@ from chronicle.config import initialize, save
 from chronicle.events import normalize
 
 
+@pytest.fixture(autouse=True)
+def isolate_publisher(monkeypatch):
+    # Starting an ASGI lifespan must never discover a user's real publisher.
+    # Only the explicit live probe opts in with separate test credentials.
+    for name in ("NOTION_PARENT_PAGE_ID", "NOTION_PARENT", "NOTION_TOKEN", "NOTION_TOKEN_FILE"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def cfg(tmp_path):
     cfg = initialize(tmp_path / "chronicle")
@@ -38,13 +46,13 @@ def grant(token, scopes, computer=None, projects=None):
 
 
 @contextmanager
-def serve(app):
+def serve(app, *, lifespan="off"):
     import socket
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off"))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan=lifespan))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     for _ in range(200):

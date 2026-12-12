@@ -1,7 +1,7 @@
 import asyncio
 import datetime as dt
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from typing import cast
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import __version__
 from .auth import AuthRegistry
-from .events import now, validate_event
+from .events import now
 from .state import build_state, period_summary, session_key
 from .store import ConflictError, Store
 
@@ -79,10 +79,15 @@ def create_app(location=None, grants=None, publisher_cfg=None):
                     pass
 
         task = asyncio.create_task(publish_loop()) if publisher_cfg else None
-        yield
-        stop.set()
-        if task:
-            await task
+        try:
+            # Keep SQLite from checkpointing and removing the WAL on every
+            # request. This idle handle owns no read snapshot or transaction.
+            with nullcontext() if store.postgres else store.connect():
+                yield
+        finally:
+            stop.set()
+            if task:
+                await task
 
     app = FastAPI(
         title="Codex Chronicle read and ingestion API",
@@ -131,14 +136,15 @@ def create_app(location=None, grants=None, publisher_cfg=None):
                 raise HTTPException(413, "Batch too large")
         try:
             batch = EventBatch.model_validate_json(raw)
-            events = [validate_event(e) for e in batch.events]
-            for e in events:
+
+            def authorize(e):
                 if e["computer_id"] != grant.get("computer_id") or not visible(
                     grant, e["project_id"]
                 ):
                     raise HTTPException(403, "Computer or project scope mismatch")
+
             # Sync database I/O runs outside the ASGI event loop.
-            ids = await asyncio.to_thread(store.append, events, True)
+            ids = await asyncio.to_thread(store.append, batch.events, True, authorize=authorize)
             return {"accepted": ids}
         except ConflictError:
             raise HTTPException(409, "Conflicting Event ID") from None

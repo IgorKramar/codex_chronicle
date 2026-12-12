@@ -2,7 +2,8 @@
 
 import json
 import sqlite3
-from contextlib import contextmanager
+import threading
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,9 @@ class Store:
         self.postgres = self.location.startswith(("postgresql://", "postgres://"))
         if not self.postgres:
             Path(self.location).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Queue same-instance writers before SQLite's busy handler. Other
+        # processes still coordinate through SQLite and its transaction locks.
+        self._writer = nullcontext() if self.postgres else threading.Lock()
         self.setup()
 
     @contextmanager
@@ -60,10 +64,21 @@ class Store:
             c.execute("CREATE INDEX IF NOT EXISTS events_queue ON events(delivered, next_attempt)")
             c.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 
-    def append(self, events, delivered=False):
-        events = [validate_event(e) for e in events]
+    def append(self, events, delivered=False, *, authorize=None):
+        checked = []
+        for raw in events:
+            clean = validate_event(raw)
+            if authorize is not None:
+                # The Collector previously validated twice. Preserve the second
+                # check when normalization or redaction changed the payload.
+                authorize(clean)
+                if clean != raw:
+                    clean = validate_event(clean)
+                    authorize(clean)
+            checked.append(clean)
+        events = checked
         accepted = []
-        with self.connect() as c:
+        with self._writer, self.connect() as c:
             if self.postgres:
                 # Serialize commit order so a sequence cursor cannot miss a late commit.
                 c.execute("SELECT pg_advisory_xact_lock(94732042)")

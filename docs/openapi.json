@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Codex Chronicle read and ingestion API",
-    "version": "0.3.0a1"
+    "version": "0.3.0a2"
   },
   "paths": {
     "/v1/events": {
@@ -431,6 +431,247 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/v1/memory/changes": {
+      "get": {
+        "tags": [
+          "Chronicle extensions"
+        ],
+        "summary": "Changes",
+        "operationId": "chronicle_changes_v1",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9_.:@/-]{1,256}$",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Native FIP records in receipt order. Keep the last cursor for polling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "version",
+                    "project_id",
+                    "items",
+                    "next_cursor",
+                    "has_more"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "version": {
+                      "const": "chronicle.changes.v1"
+                    },
+                    "project_id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.:@/-]{1,256}$"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "record_type",
+                          "received_at",
+                          "record"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "record_type": {
+                            "enum": [
+                              "AgentEvent",
+                              "ProjectContext",
+                              "AgentSession",
+                              "KnowledgeRecord",
+                              "DecisionRecord",
+                              "ArtifactReference",
+                              "TestResult"
+                            ]
+                          },
+                          "received_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "record": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/AgentEvent"
+                              },
+                              {
+                                "$ref": "#/components/schemas/ProjectContext"
+                              },
+                              {
+                                "$ref": "#/components/schemas/AgentSession"
+                              },
+                              {
+                                "$ref": "#/components/schemas/KnowledgeRecord"
+                              },
+                              {
+                                "$ref": "#/components/schemas/DecisionRecord"
+                              },
+                              {
+                                "$ref": "#/components/schemas/ArtifactReference"
+                              },
+                              {
+                                "$ref": "#/components/schemas/TestResult"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "maxItems": 100
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 512
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "FIP ApiError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FIP ApiError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "FIP ApiError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "FIP ApiError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "FIP ApiError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "FIP ApiError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "FIP ApiError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "FIP ApiError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "FIP ApiError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-chronicle-changes": "v1"
       }
     },
     "/v1/memory/projects": {

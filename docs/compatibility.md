@@ -1,5 +1,7 @@
 # Integration boundaries
 
+[0.3.0a2 acceptance](phase2.md) · [CLI verification](codex-acceptance.md) · [Tested Ludoscope adapter](integrations/WORLD_FORGE_HANDOFF.md)
+
 [Русский](compatibility.ru.md) · Specifications checked 12 December 2026 against baseline `b245540`. A matching schema, a process test and an authenticated agent turn answer different questions.
 
 | Surface | What the repository supports | What still needs proof |

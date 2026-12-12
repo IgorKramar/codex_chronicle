@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from .changes import attach_changes
 from .contracts import BUNDLE, OPERATIONS, validate
 from .fip_routes import ROUTES
 from .memory_service import WRITE_TYPES, ApiFault, MemoryService, envelope, error_response
@@ -28,6 +29,7 @@ def request_id(request):
 def attach(app, store, auth):
     service = MemoryService(store)
     app.state.memory = service
+    attach_changes(app, store, auth)
 
     @app.exception_handler(ApiFault)
     async def fault(request, exc):

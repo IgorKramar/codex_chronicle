@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-chronicle"
-version = "0.3.0a1"
+version = "0.3.0a2"
 description = "Distributed, evidence-aware Codex journal"
 authors = [{name = "Igor Kramar"}]
 readme = "README.md"

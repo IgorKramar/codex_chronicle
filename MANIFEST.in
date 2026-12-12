@@ -3,7 +3,7 @@ recursive-include docs *.md *.json *.png
 recursive-include plugin *.json *.py *.md
 recursive-include scripts *.py *.sh *.ps1
 recursive-include deploy *
-recursive-include tests *.py
+recursive-include tests *.py *.mjs
 recursive-include src/chronicle/assets *
 
 recursive-include .github *.yml

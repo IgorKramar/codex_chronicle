@@ -4,6 +4,8 @@ Chronicler — самостоятельный сервис памяти в Codex
 
 Контракт: [JSON Schema](../contracts/fip/v1/README.md), [bundle](../contracts/fip/v1/fip.schema.json), [OpenAPI 3.1](openapi.json). Ранее существовавшие Chronicle endpoints сохранены. Новые FIP responses не подменяют старые JSON shapes.
 
+В выпуске 0.3.0a2 [OpenAPI](openapi.json) описывает 31 маршрут. Сохранены 11 прежних операций, 18 операций FIP и разрешение первоисточника. Добавлен отдельный маршрут [чтения изменений](integrations/COGNITOME_HANDOFF.md) `GET /v1/memory/changes`. Он возвращает записи журнала FIP по порядку поступления, включая отдельные ревизии. Эта возможность доступна по HTTP. Список инструментов MCP остался прежним. Примеры передачи данных смотри в описаниях [Conductor](integrations/CONDUCTOR_HANDOFF.md) и [Ludoscope](integrations/WORLD_FORGE_HANDOFF.md).
+
 ## Авторизация и границы
 
 Каждый HTTP запрос требует Bearer credential. Значения токенов никогда не передаются в query/path. API по умолчанию слушает `127.0.0.1:8787`; наружу его открывает только явно настроенный deployment/reverse proxy с HTTPS. CLI/MCP не открывают слушающий порт.
@@ -19,7 +21,7 @@ Chronicler — самостоятельный сервис памяти в Codex
 | principal_id | Стабильная identity, сохраняется при ротации credential |
 | agent_id | Идентичность автора; все вложенные записи должны совпадать |
 | projects | Явный project allowlist, personal/work разделяются grants; `*` — осознанное расширение |
-| allow_content=true | Явное разрешение FIP writes безопасного содержательного отчёта в эти проекты |
+| allow_content=true | Явное разрешение на содержание отчёта при записи FIP или на выгрузку изменений через `/v1/memory/changes`. Для каждой операции нужны соответствующие права `write` или `read` |
 
 Read-only token не пишет; write-only token не читает историю. Нет автоматического получения прав на рабочие репозитории. Default Codex capture не изменён: исходники, полный prompt, stdout, transcripts не выгружаются. FIP schemas закрыты, произвольные payload/source_code не принимаются, известные секреты редактируются до записи. Это не универсальный DLP: не включайте приватное содержимое в текст отчёта без разрешения владельца.
 
