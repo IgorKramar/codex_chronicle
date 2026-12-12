@@ -21,3 +21,5 @@ secrets/
 auth.json
 *.log
 soak-data/
+
+.nightshift/

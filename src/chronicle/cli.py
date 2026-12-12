@@ -13,6 +13,7 @@ from .config import home, initialize, load, save
 from .events import validate_event
 from .memory import record
 from .projects import discover
+from .retrieval import add_context_arguments
 from .state import build_state, period_summary, render_state
 
 
@@ -86,10 +87,27 @@ def parser():
     x = s.add_parser("fip-sync")
     x.add_argument("--force", action="store_true")
     x.add_argument("--retry-blocked", action="store_true")
+    add_context_arguments(s.add_parser("context"))
+    x = s.add_parser("observe", help="Browse a local journal or start a synthetic demo")
+    x.add_argument("--demo", action="store_true")
+    x.add_argument("--database", type=Path)
+    x.add_argument("--port", type=int, default=0)
+    x.add_argument("--project")
+    x = s.add_parser(
+        "backup", help="Snapshot an idle home with an empty spool into a new directory"
+    )
+    x.add_argument("destination", type=Path)
+    x = s.add_parser("restore", help="Recover an offline, paused journal into a new directory")
+    x.add_argument("source", type=Path)
+    x.add_argument("destination", type=Path)
     return p
 
 
 def main(argv=None):
+    # Redirected Windows output otherwise defaults to the system code page.
+    # Preserve the UTF-8 CLI wire format even with Python isolated mode (-I).
+    if argv is None and (configure := getattr(sys.stdout, "reconfigure", None)):
+        configure(encoding="utf-8")
     a = parser().parse_args(argv)
     if a.command == "mcp":
         from .mcp_server import main as mcp_main
@@ -113,6 +131,20 @@ def main(argv=None):
 
         return hook()
     try:
+        if a.command == "observe":
+            from .observatory import serve
+
+            return serve(demo=a.demo, port=a.port, project=a.project, database=a.database)
+        if a.command == "backup":
+            from .recovery import backup
+
+            output(backup(a.destination))
+            return 0
+        if a.command == "restore":
+            from .recovery import restore
+
+            output(restore(a.source, a.destination))
+            return 0
         if a.command == "init":
             cfg = initialize()
             output(
@@ -132,6 +164,11 @@ def main(argv=None):
             output(uninstall())
             return 0
         agent = Agent(cfg)
+        if cmd == "context":
+            from .retrieval import run_context
+
+            print(run_context(agent.store, cfg, a))
+            return 0
         if cmd in {"pause", "resume"}:
             cfg["paused"] = cmd == "pause"
             save(cfg)
@@ -183,6 +220,9 @@ def main(argv=None):
                     "codex": version,
                     "config_readable": True,
                     "local_store": agent.store.stats(),
+                    "sqlite_quick_check": agent.store.quick_check(),
+                    "spool": len(list((home() / "spool").glob("*.json"))),
+                    "quarantined": len(list((home() / "quarantine").glob("*.json"))),
                     "hook_error": (home() / "hook-error.json").exists(),
                     "write_token_configured": bool(os.environ.get("CHRONICLE_WRITE_TOKEN")),
                     "notion_token_configured": bool(
@@ -252,7 +292,9 @@ def main(argv=None):
                 if line.strip()
             ]
             if any(
-                e["computer_id"] != cfg["computer_id"] or e["project_id"] not in cfg["projects"]
+                cfg["paused"]
+                or e["computer_id"] != cfg["computer_id"]
+                or cfg["projects"].get(e["project_id"], {}).get("policy") not in {"local", "export"}
                 for e in events
             ):
                 raise ValueError(

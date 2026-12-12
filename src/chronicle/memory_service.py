@@ -285,9 +285,7 @@ class MemoryService:
         if pid:
             self._scope(pid, grant)
         rows = self.ledger.rows([pid] if pid else projects)
-        legacy = [
-            e for e in self.store.events(pid) if e["project_id"] in projects or "*" in projects
-        ]
+        legacy = self.store.events(pid, projects=projects)
         query = {
             k: v
             for k, v in args.items()
@@ -509,9 +507,10 @@ class MemoryService:
 
     def _sessions(self, records, legacy, clock=None):
         sessions = {}
+        evidence_by_id = {e["event_id"]: e["evidence"] for e in legacy}
         for s in build_state(legacy, clock=clock)["sessions"]:
             base = record_base(
-                "legacy-session:" + fingerprint(s["key"])[:40],
+                "legacy-session:" + fingerprint([s["project_id"], s["key"]])[:40],
                 s["project_id"],
                 timestamp=s["last_activity"],
                 agent_id="codex:" + fingerprint([s["computer_id"], s["agent_id"]])[:40],
@@ -528,7 +527,7 @@ class MemoryService:
                     evidence(
                         s["project_id"],
                         e,
-                        next(item["evidence"] for item in legacy if item["event_id"] == e),
+                        evidence_by_id[e],
                     )
                     for e in s["event_ids"][-30:]
                 ],
@@ -539,7 +538,7 @@ class MemoryService:
                 kind != "AgentEvent"
                 or not r.get("session_id")
                 or not r.get("agent_id")
-                or r["record_id"] in {e["event_id"] for e in legacy}
+                or r["record_id"] in evidence_by_id
             ):
                 continue
             key = (r["project_id"], r["session_id"], r["agent_id"])
@@ -613,7 +612,10 @@ class MemoryService:
                 if start_time <= dt.datetime.fromisoformat(r["timestamp"]) <= end_time
             ]
         if operation in {"get_recent_activity", "get_daily_summary"}:
-            items.sort(key=lambda r: (r["timestamp"], r["record_id"]), reverse=True)
+            items.sort(
+                key=lambda r: (dt.datetime.fromisoformat(r["timestamp"]), r["record_id"]),
+                reverse=True,
+            )
         if operation == "get_failures":
             items = [r for r in items if r["category"] == "failure" or r["status"] == "failed"]
         if operation == "search_knowledge":

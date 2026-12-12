@@ -22,6 +22,8 @@ class Agent:
         self.store = Store(self.root / "events.db")
 
     def drain(self):
+        if self.cfg["paused"]:
+            return 0
         count = 0
         discovered = {}
         for path in sorted((self.root / "spool").glob("*.json")):
@@ -31,13 +33,16 @@ class Agent:
                 if self.store.contains(e["event_id"]):
                     path.unlink()
                     continue
-                if self.cfg["paused"] or excluded(cwd, self.cfg):
+                if excluded(cwd, self.cfg):
                     path.unlink()
                     continue
                 if cwd not in discovered:
                     discovered[cwd] = discover(cwd, self.cfg)
                 pid, root, worktree = discovered[cwd]
                 project = self.cfg["projects"][pid]
+                if project["policy"] == "exclude":
+                    path.unlink()
+                    continue
                 e.update(
                     project_id=pid,
                     project={"name": project["name"], "remote": project["remote"]},
@@ -97,8 +102,12 @@ class Agent:
                 {"events": [json.loads(r["body"]) for r in selected]},
                 {"Authorization": "Bearer " + token},
             )
-            acknowledged = result.get("accepted", [])
-            if not isinstance(acknowledged, list) or set(acknowledged) - set(ids):
+            acknowledged = result.get("accepted") if isinstance(result, dict) else None
+            if (
+                not isinstance(acknowledged, list)
+                or any(not isinstance(i, str) or i not in ids for i in acknowledged)
+                or len(set(acknowledged)) != len(acknowledged)
+            ):
                 raise TransportError()
             self.store.ack(acknowledged)
             remaining = set(ids) - set(acknowledged)
@@ -119,16 +128,18 @@ class Agent:
 
     def checkpoint(self):
         events = self.store.events()
-        latest: dict[tuple[str, str, str], Any] = {}
+        latest: dict[tuple[str, str, str, str], Any] = {}
         for e in events:
-            key = (e["computer_id"], e["session_id"], e["agent_id"])
+            if self.cfg["projects"].get(e["project_id"], {}).get("policy") == "exclude":
+                continue
+            key = (e["project_id"], e["computer_id"], e["session_id"], e["agent_id"])
             if e["kind"] not in {"Checkpoint", "MemoryReport", "GitSnapshot"}:
                 if key not in latest or e["occurred_at"] > latest[key]["occurred_at"]:
                     latest[key] = e
         for key, source in latest.items():
             if source["kind"] in {"SessionEnd", "SubagentStop", "Interrupt"}:
                 continue
-            marker = "checkpoint:" + ":".join(key)
+            marker = "checkpoint:" + json.dumps(key)
             if time.time() - self.store.get_meta(marker, 0) < self.cfg["checkpoint_seconds"]:
                 continue
             e = {k: v for k, v in source.items() if k not in {"global_sequence", "received_at"}}
@@ -143,7 +154,11 @@ class Agent:
                 payload={"source_idle_seconds": round(idle)},
             )
             cwd = self.store.get_meta("cwd:" + e["worktree_id"])
-            if cwd:
+            if (
+                cwd
+                and self.cfg["bindings"].get(str(Path(cwd).resolve())) == e["project_id"]
+                and not excluded(cwd, self.cfg)
+            ):
                 e["payload"].update(
                     snapshot(cwd, self.store.get_meta("commit:" + e["worktree_id"]))
                 )
@@ -187,6 +202,8 @@ class Agent:
                     )
                 except Exception as e:
                     self.store.set_meta("last_error", {"code": type(e).__name__, "at": now()})
+                    if once:
+                        raise
                 if once:
                     return
                 time.sleep(1)

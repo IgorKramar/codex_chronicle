@@ -27,7 +27,7 @@ ADR Proposed не является Accepted. История revisions сохра
 
 ## Read-only API
 
-Контракт: [docs/openapi.json](docs/openapi.json), runtime `/openapi.json`. Передавайте scoped read bearer через secret manager, не в URL/промптах/логах. Default Джарвис не имеет write scope.
+Контракт: [docs/openapi.json](openapi.json), runtime `/openapi.json`. Передавайте scoped read bearer через secret manager, не в URL/промптах/логах. Default Джарвис не имеет write scope.
 
 - `list_projects`: GET /v1/projects
 - `get_project_state`: GET /v1/projects/{project_id}/state

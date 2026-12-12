@@ -4,8 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-chronicle"
-version = "0.2.0"
+version = "0.3.0a1"
 description = "Distributed, evidence-aware Codex journal"
+authors = [{name = "Igor Kramar"}]
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0a1 · Unreleased · 2026-12-12
+
+Local Observatory, attributed context packets, isolated restore, scoped pagination, corrected session grouping and ACK handling. Read [migration notes](docs/RELEASE.md) and [verification](docs/preview.md).
+
+Добавлены локальный интерфейс, сводки с источниками и восстановление. Исправлены разделение сессий и обработка подтверждений.
+
 ## Unreleased — integration completion
 
 - Current State объединяет legacy/FIP тесты: отдельные status и provenance, краткая сводка и подробности по источникам; последняя ревизия заменяет прежний результат. Реальная повторная публикация синтетических страниц сохраняет ID и уникальность ключей.

@@ -1,5 +1,7 @@
 name: chronicle
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   core:
     strategy:
@@ -19,6 +21,7 @@ jobs:
       - run: python -m mypy src/chronicle packages/fip-contracts/src
       - run: pytest -q
       - run: python -m build
+      - run: python scripts/check_distribution.py
       - run: python -m build packages/fip-contracts
   dependency-security:
     runs-on: ubuntu-latest

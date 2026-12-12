@@ -1,18 +1,28 @@
-"""Backup/restore acceptance on the dedicated test container, never production."""
+"""Backup/restore acceptance on a dedicated test cluster, never production."""
 
 import hashlib
 import json
 import os
 import subprocess
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 from chronicle.config import initialize
 from chronicle.events import normalize
 from chronicle.store import Store
 
 
-def docker(*args, data=None):
+def admin(*args, data=None):
+    if os.environ.get("CHRONICLE_TEST_PG_SOCKET"):
+        socket = Path(os.environ["CHRONICLE_TEST_PG_SOCKET"])
+        if not socket.is_absolute() or not socket.is_dir():
+            raise ValueError("An absolute disposable PostgreSQL socket directory is required")
+        return subprocess.run(
+            [args[0], "-h", str(socket), "-U", "postgres", *args[3:]],
+            input=data,
+            capture_output=True,
+            check=True,
+        ).stdout
     return subprocess.run(
         [
             "docker",
@@ -35,11 +45,21 @@ if __name__ == "__main__":
         cfg = initialize(Path(tmp))
         source_db = "backup_source_" + uuid.uuid4().hex
         restored_db = "backup_restored_" + uuid.uuid4().hex
-        docker("createdb", "-U", "postgres", source_db)
-        docker("createdb", "-U", "postgres", restored_db)
+        admin("createdb", "-U", "postgres", source_db)
+        admin("createdb", "-U", "postgres", restored_db)
         try:
-            parsed = urlsplit(os.environ["CHRONICLE_TEST_POSTGRES"])
-            source = Store(urlunsplit(parsed._replace(path="/" + source_db)))
+            socket_dir = os.environ.get("CHRONICLE_TEST_PG_SOCKET")
+            parsed = urlsplit(
+                "postgresql://postgres@/postgres?host=" + socket_dir
+                if socket_dir
+                else os.environ["CHRONICLE_TEST_POSTGRES"]
+            )
+
+            def connect(name):
+                return Store(f"{parsed.scheme}://{parsed.netloc}/{name}?{parsed.query}".rstrip("?"))
+
+            source = connect(source_db)
+            assert source.postgres
             e = normalize({"hook_event_name": "SessionStart", "session_id": "backup-probe"}, cfg)
             e.update(
                 project_id="backup-project",
@@ -61,9 +81,9 @@ if __name__ == "__main__":
                 "projects": ["world-forge-demo"],
             }
             fip_ack = MemoryService(source).execute("append_event", sample, actor)
-            dump = docker("pg_dump", "-U", "postgres", "-d", source_db, "-Fc")
-            docker("pg_restore", "-U", "postgres", "-d", restored_db, "--exit-on-error", data=dump)
-            restored = Store(urlunsplit(parsed._replace(path="/" + restored_db)))
+            dump = admin("pg_dump", "-U", "postgres", "-d", source_db, "-Fc")
+            admin("pg_restore", "-U", "postgres", "-d", restored_db, "--exit-on-error", data=dump)
+            restored = connect(restored_db)
             assert restored.events()[0]["event_id"] == e["event_id"]
             assert restored.get_meta("notion:uncertain:test") is True
             restored.append([e], True)
@@ -86,5 +106,5 @@ if __name__ == "__main__":
             ).write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
             print(json.dumps(evidence))
         finally:
-            docker("dropdb", "-U", "postgres", source_db)
-            docker("dropdb", "-U", "postgres", restored_db)
+            admin("dropdb", "-U", "postgres", source_db)
+            admin("dropdb", "-U", "postgres", restored_db)

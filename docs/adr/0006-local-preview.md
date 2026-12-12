@@ -1,0 +1,9 @@
+# ADR 0006 · Local inspection and isolation
+
+Accepted for the preview, 2026-12-12. links_to [#4](https://github.com/IgorKramar/codex_chronicle/issues/4), [ADR 3](0003-scopes-and-order.md), [ADR 4](0004-fip-agent-memory.md).
+
+A restarted client can see a late timeout after another sender received an ACK. A session can work on two projects. A host may have large unrelated journals. Keep SQLite WAL, PostgreSQL transaction serialization, immutable FIP revisions and per-endpoint queues. Make successful delivery terminal. Queue retries are at-least-once, with the original principal, key and body. A blocked head still requires intervention. Filter permitted projects before materializing legacy rows and paginate activity by receipt sequence. Group sessions and checkpoints by project as well as actor. Preserve existing per-project Notion keys.
+
+Use a separate local read-only view over the journal. Putting the UI inside Collector would require extra packages and grants on every laptop. Extending only the Notion projection would require network and export. A loopback reader needs a capability and host checks and has the privileges of the current OS user. It provides no remote tenancy boundary. Keep tokens out of URLs sent to the server. No database or protocol upgrade is needed. Roll back the wheel with the worker stopped and retain existing data. The old reader still has the isolation and retry defects.
+
+Session components containing a colon now encode it as `%3A` in the composite display key. Percent is outside the accepted input alphabet. Ordinary keys stay unchanged. Before restarting a Notion writer, reconcile any historical colon-bearing keys against the source tuples. These may project to new pages. Never automatically merge old ambiguous pages. FIP derived legacy session IDs now include project identity in the hash. Refresh cached derived IDs from list_sessions. Primary evidence IDs remain stable.

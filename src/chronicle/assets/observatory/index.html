@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chronicle Observatory</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <script defer src="/ui.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg
+          viewBox="0 0 30 30"
+          width="32"
+          height="32"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          aria-hidden="true"
+        >
+          <path d="M25 5H5v20h20M25 12H12v6h13" />
+        </svg>
+        <div>Chronicle<small>OBSERVATORY</small></div>
+      </div>
+      <nav></nav>
+      <footer>
+        <button id="theme"></button>
+        <button id="lang"></button>
+      </footer>
+    </aside>
+    <main>
+      <header>
+        <h1 tabindex="-1">Observatory</h1>
+        <span id="mode"></span>
+        <select id="project" hidden></select>
+        <button id="refresh"></button>
+      </header>
+      <div id="status" role="status"></div>
+      <div id="filters" hidden>
+        <input id="query" type="search" maxlength="160" aria-keyshortcuts="/" />
+        <select id="kind"></select>
+        <select id="group"></select>
+      </div>
+      <section id="content"></section>
+      <noscript>Enable JavaScript to view this journal. Для просмотра включи JavaScript.</noscript>
+    </main>
+    <dialog aria-labelledby="heading">
+      <div>
+        <h2 id="heading"></h2>
+        <button id="close"></button>
+      </div>
+      <section id="detail"></section>
+    </dialog>
+  </body>
+</html>
