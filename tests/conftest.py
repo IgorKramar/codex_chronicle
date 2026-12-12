@@ -10,6 +10,14 @@ from chronicle.config import initialize, save
 from chronicle.events import normalize
 
 
+@pytest.fixture(autouse=True)
+def isolate_publisher(monkeypatch):
+    # Starting an ASGI lifespan must never discover a user's real publisher.
+    # Only the explicit live probe opts in with separate test credentials.
+    for name in ("NOTION_PARENT_PAGE_ID", "NOTION_PARENT", "NOTION_TOKEN", "NOTION_TOKEN_FILE"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def cfg(tmp_path):
     cfg = initialize(tmp_path / "chronicle")
