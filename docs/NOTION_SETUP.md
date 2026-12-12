@@ -31,15 +31,14 @@ export CHRONICLE_NOTION_PROJECTS=AUTHORIZED_PROJECT_ID
 
 Сначала выполните read-only `--check`. HTTP 401 — токен не принят; 403 — недостаточные capabilities; 404 — проверьте ID, workspace и подключение интеграции к странице (Notion может скрывать отсутствие прав за 404). Успешное чтение не доказывает право записи.
 
-Разрешите экспорт только синтетического тестового проекта. Затем запустите явный live-тест:
+Для отдельной проверки Publisher подготовь пустую закрытую страницу с абзацем `CC-NOTION-PROBE-20261212`. Дай отдельной тестовой интеграции доступ только к ней. Укажи идентификатор этой страницы в `CHRONICLE_TEST_NOTION_PAGE_ID`, абсолютный путь к защищённому файлу тестового токена в `CHRONICLE_TEST_NOTION_TOKEN_FILE` и новый абсолютный каталог для квитанции в `CHRONICLE_TEST_RECEIPTS`. Обычные настройки публикации не используются.
 
 ```bash
-export CHRONICLE_LIVE_NOTION=1
-pytest -q tests/test_live_notion.py
+CHRONICLE_LIVE_NOTION=1 python -m pytest -q tests/test_live_notion.py
 ```
 
-Тест создаёт безопасную запись, читает её блоки, повторяет публикацию, проверяет стабильный page ID и архивирует только записи своего синтетического проекта. Готовый корень и его пользовательские блоки **никогда не архивируются**. Семь дочерних баз создаются либо повторно используются по имени; заголовки и текст корня не редактируются. После теста попросите ChatGPT прочитать возвращённый URL тестовой записи **до очистки** либо выполните обычную публикацию синтетического проекта и чтение через подключённый Notion. Полная приёмка требует проверки этого последнего шага; connector и Publisher имеют разные права.
+Сценарий записывает уникальное название в защищённую квитанцию, создаёт одну синтетическую страницу и намеренно отбрасывает подтверждение сервиса. После перезапуска Publisher ищет страницу по названию, сверяет повторную операцию, обновляет и перечитывает данные. В корзину отправляется только созданный объект. Подтверждение очистки требует повторного чтения. Если выполнение прервалось, сначала сверь `probe.json` со страницей. Не повторяй создание вслепую. Проверки отказа доступа, 429, 529 и задержки Retry-After выполняются отдельно на искусственных ответах. Не вызывай перегрузку сервиса ради теста.
 
-При неопределённом результате создания Publisher сначала сверяет Chronicle Key. Неопределённое создание без найденной записи требует ручного reconciliation; повторная отправка не создаёт страницу вслепую. `--check` ничего не записывает; `--publish` выполняет реальную публикацию только разрешённых проектов.
+## Isolated acceptance
 
-Текущее ограничение: dedicated token в этой среде не предоставлен. Подготовка к подключению и mock-тесты выполнены, живая синхронизация не подтверждена.
+Use a dedicated integration with access only to a blank private page containing the paragraph `CC-NOTION-PROBE-20261212`. Set CHRONICLE_TEST_NOTION_PAGE_ID, CHRONICLE_TEST_NOTION_TOKEN_FILE (absolute private file) and CHRONICLE_TEST_RECEIPTS (new private directory). The command above uses the real publisher transport, injects a lost acknowledgment after creation, reconciles by unique title and verifies update and trash. Reconcile any incomplete probe.json manually before retrying. The [combined test](codex-acceptance.md) requires a different disposable workspace. No live publisher result follows from a successful connector edit.

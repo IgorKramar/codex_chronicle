@@ -224,3 +224,30 @@ def test_existing_observatory_preserves_user_content(cfg):
     assert len(mock.databases) == 7
     assert mock.blocks[root][0] == original
     assert not any(method == "PATCH" and path == "pages/" + root for method, path, _ in mock.calls)
+
+
+@pytest.mark.parametrize("status", [401, 403, 429, 529, 0])
+def test_probe_failure_policy(cfg, monkeypatch, status):
+    store = Agent(cfg).store
+    p = Publisher(store, cfg, token="synthetic", interval=0)
+    calls = []
+
+    def fail(*args):
+        calls.append(args[0])
+        raise TransportError(status, 90)
+
+    monkeypatch.setattr("chronicle.notion.request", fail)
+    with pytest.raises(TransportError):
+        p.create_once("test", lambda: None, "/pages", {})
+    assert calls == ["POST"]
+    if status in {429, 529}:
+        assert store.get_meta("notion:retry_at") > time.time() + 80
+        with pytest.raises(TransportError):
+            p.call("GET", "/pages/test")
+        assert calls == ["POST"]
+    if status == 0:
+        with pytest.raises(UncertainWrite):
+            p.create_once("test", lambda: None, "/pages", {})
+        assert calls == ["POST"]
+    if status in {401, 403}:
+        assert store.get_meta("notion:uncertain:test") is False

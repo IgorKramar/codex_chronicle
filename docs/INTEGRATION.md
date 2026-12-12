@@ -139,15 +139,14 @@ docker compose -f deploy/compose.local.yaml up -d --build
 
 Не запускайте production compose с Caddy для локального MVP. Для loopback development HTTP клиентам требуется явный CHRONICLE_ALLOW_LOOPBACK_HTTP=1; удалённые подключения — только HTTPS. [Настройка dedicated Notion integration](NOTION_SETUP.md).
 
-Полный реальный сценарий после штатного входа Codex, установки плагина и разрешения hooks:
+Для полной проверки сначала подготовь [отдельный профиль и одноразовую область Notion](codex-acceptance.md).
 
 ```bash
-python scripts/diagnose_codex_auth.py
-python scripts/live_e2e.py --directory /private/chronicler/live-probe-NEW --run-live
+python scripts/live_e2e.py --profile /private/chronicler/test-profile --directory /private/chronicler/live-probe-NEW --run-live
 ```
 
 Запуск использует два реальных Codex, сохраняет hooks, проверяет повторную доставку, регистрирует решение, артефакт, результат независимого запуска check.py и знание через HTTP, публикует и читает страницы Notion, читает память через настоящий MCP stdio и другого HTTP reader. Не подставляет mock при ошибке. Evidence находится в выбранной private directory; синтетические страницы оставляются для независимого чтения ChatGPT. Итог AwaitingChatGPTReadback не равен полной приёмке: прочитайте указанные URL через connector, зафиксируйте результат и затем удалите синтетические записи через chronicle purge --notion. Корень не удаляйте.
 
 Для Codex login status=success при реальном 401/451 выполните штатный `codex login` на своей машине, проверьте доступ к выбранной модели/организации и повторите probe. В managed среде ответ no_biscuit_no_service требует исправления attestation/маршрута владельцем среды; обходы не применяются. Диагностический JSON сохраняет только allowlisted признаки, без transcripts/tokens. Авторизация Codex не является авторизацией Collector или Notion.
 
-Реальный soak: `python scripts/soak_test.py --directory /private/chronicler/soak-NEW`. По умолчанию 43200 **реальных** секунд. Скрипт сохраняет очередь/базу, периодически останавливает и перезапускает loopback Collector, переоткрывает outbox, повторяет idempotent операции, проверяет итоговый счётчик и пишет resource samples. Короткие запуски отмечаются SmokePassed, не Passed. Измеряется ресурсное потребление runner, не полная телеметрия ОС/всех агентов. Notion намеренно отключён в этом standalone probe: 12h Notion acceptance требует отдельного этапа с dedicated token. Прерванный/удалённый cloud workspace не даёт основания считать soak пройденным.
+Испытание из чистой копии проверяемой версии запускается командой `PYTHONPATH="$PWD/src" python scripts/soak_test.py --directory /private/chronicler/soak-NEW`. По умолчанию 43200 **реальных** секунд. Скрипт сохраняет очередь/базу, периодически останавливает и перезапускает loopback Collector, переоткрывает outbox, повторяет idempotent операции, проверяет итоговый счётчик и пишет resource samples. Короткие запуски отмечаются SmokePassed, не Passed. Измеряется ресурсное потребление runner, не полная телеметрия ОС/всех агентов. Notion намеренно отключён в этом standalone probe: 12h Notion acceptance требует отдельного этапа с dedicated token. Прерванный/удалённый cloud workspace не даёт основания считать soak пройденным.
