@@ -7,15 +7,16 @@ from threading import Thread
 
 from chronicle.observatory import server, snapshot
 from chronicle.observatory_demo import populate
+from chronicle.store import Store
 
 
 def main():
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
 
     with TemporaryDirectory() as directory:
         path = Path(directory) / "demo.db"
         cfg = populate(path)
-        httpd, url = server(lambda: snapshot(path, None, cfg, True))
+        httpd, url = server(lambda **kwargs: snapshot(path, None, cfg, True, **kwargs))
         worker = Thread(target=httpd.serve_forever, daemon=True)
         worker.start()
         try:
@@ -38,13 +39,13 @@ def main():
                 page.keyboard.press("Escape")
                 page.keyboard.press("/")
                 page.keyboard.type("offline")
-                assert page.locator("button.row").count() == 1
+                expect(page.locator("button.row")).to_have_count(1)
                 page.locator("button.row").click()
                 assert "sample-0-0" in page.locator("#detail").inner_text()
                 page.keyboard.press("Escape")
                 page.get_by_text("Knowledge", exact=True).first.click()
                 page.locator("#project").select_option("atlas")
-                assert page.locator("button.row").count() == 2
+                expect(page.locator("button.row")).to_have_count(2)
                 assert "Orbit" not in page.locator("#content").inner_text()
                 page.locator("#project").select_option("")
                 page.get_by_text("Overview", exact=True).first.click()
@@ -56,6 +57,51 @@ def main():
                 for button in page.locator("nav button").all():
                     button.click()
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.locator("#lang").click()
+                store = Store(path)
+                sample = store.events()[0]
+                del sample["global_sequence"], sample["received_at"]
+                sample["project_id"] = "batch"
+                sample["project"]["name"] = "Batch"
+                sample["kind"] = "SessionStart"
+                sample["evidence"] = "observed"
+                sample["payload"] = {}
+                batch = []
+                for i in range(610):
+                    row = dict(sample)
+                    row["event_id"] = f"synthetic-{i:04}"
+                    batch.append(row)
+                store.append(batch)
+                page.locator("#refresh").click()
+                page.get_by_text("Timeline", exact=True).first.click()
+                page.locator("#project").select_option("batch")
+                expect(page.locator("button.row")).to_have_count(50)
+                assert page.locator("button.history").first.evaluate(
+                    "(row) => Array.from(row.children).every(c => c.scrollWidth <= c.clientWidth)"
+                )
+                page.get_by_text("Next", exact=True).click()
+                expect(page.locator("button.row")).to_have_count(50)
+                page.get_by_text("Previous", exact=True).click()
+                expect(page.locator("button.row")).to_have_count(50)
+                page.locator("#query").fill("synthetic-0000")
+                expect(page.locator("button.row")).to_have_count(1)
+                page.locator("button.row").click()
+                assert "synthetic-0000" in page.locator("#detail").inner_text()
+                page.keyboard.press("Escape")
+                page.locator("#source").select_option("derived")
+                page.locator(".empty").wait_for()
+                page.locator("#clear").click()
+                page.locator("#order").select_option("asc")
+                expect(page.locator("button.row")).to_have_count(50)
+                page.locator("button.row").first.click()
+                assert "synthetic-0000" in page.locator("#detail").inner_text()
+                page.keyboard.press("Escape")
+                page.route("**/history", lambda route: route.fulfill(status=503))
+                page.locator("#query").fill("test")
+                page.get_by_text("Retry", exact=True).wait_for()
+                page.unroute("**/history")
+                page.get_by_text("Retry", exact=True).click()
+                page.locator(".empty").wait_for()
                 assert not errors, errors
                 print("Chromium", browser.version, "passed")
                 browser.close()

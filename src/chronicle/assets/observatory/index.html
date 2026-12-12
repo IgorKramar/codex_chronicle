@@ -40,7 +40,18 @@
       <div id="filters" hidden>
         <input id="query" type="search" maxlength="160" aria-keyshortcuts="/" />
         <select id="kind"></select>
+        <select id="source"></select>
+        <select id="order"></select>
         <select id="group"></select>
+        <div class="range">
+          <label><span id="from-label"></span> <input type="date" id="start" /></label>
+          <label><span id="to-label"></span> <input type="date" id="end" /></label>
+          <button id="clear" class="link"></button>
+        </div>
+        <div class="range" id="exact" hidden>
+          <label><span id="exact-label"></span> <input type="text" id="pid" maxlength="256" /></label>
+          <button id="apply-project"></button>
+        </div>
       </div>
       <section id="content"></section>
       <noscript>Enable JavaScript to view this journal. Для просмотра включи JavaScript.</noscript>
