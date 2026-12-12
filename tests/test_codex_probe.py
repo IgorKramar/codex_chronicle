@@ -214,3 +214,11 @@ def test_fault_evidence_must_match_thread_and_project(
 
     monkeypatch.setattr(probe, "turn", sample)
     assert probe.lifecycle(tmp_path, None, True, {}) is expected
+
+
+@pytest.mark.parametrize("key", ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"])
+def test_foreign_repository_is_rejected_before_login(probe, profile, tmp_path, monkeypatch, key):
+    monkeypatch.setenv(key, "synthetic-other-project")
+    with pytest.raises(ValueError, match="repository overrides"):
+        probe.workspace(profile, tmp_path / "new")
+    assert not (tmp_path / "new").exists()

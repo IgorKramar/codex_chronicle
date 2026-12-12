@@ -59,6 +59,9 @@ def profile_env(profile, machine):
 
 
 def workspace(profile, directory):
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
+        if key in os.environ:
+            raise ValueError("Unset repository overrides before running isolated probes")
     profile = profile.resolve(strict=True)
     directory = directory.resolve()
     if (
