@@ -55,3 +55,24 @@ Each run creates a temporary SQLite store and writes two synthetic projects thro
 | Misleading titles | Context | 0/12 | 12/12 | 0.486 |
 
 Measured 2026-12-12 on Linux x86-64, Python 3.12.16 and SQLite 3.53.1. Five repetitions each give 60 in-process samples per method and corpus. Median times on descriptive titles were 2.148 ms for FIP search and 2.960 ms for the context helper. The misleading-title control informed the repeated-note rule. Before that change its gold source never reached the top three in a context packet. Accurate titles still matter. These are development fixtures, not a held-out evaluation. The methods have different validation and serialization costs. This narrow test measures the title heuristic and exposes its failure case. It cannot predict general relevance, network performance or user productivity. Full project scans still require memory proportional to history.
+
+## Independent evaluation
+
+Run `python scripts/retrieval_evaluation.py --repeats 3` and `pytest -q tests/test_retrieval_evaluation.py`. The [engineering-v1 fixture](retrieval_cases.json) is separate from the 12 development examples above. The queries and relevance grades were fixed before measuring the unchanged ranker from `fa53c80`. This is a small hand-labelled synthetic evaluation. Reserve new unseen queries if these results guide future tuning.
+
+Each note lists its ID, title and text. Each query lists language, scenario, task and graded source IDs. Grade 2 means a direct answer, 1 means supporting material and missing IDs score zero. Empty labels mean no relevant source. The [runner](../scripts/retrieval_evaluation.py) adds two long bodies, separate projects sharing the name Atlas, revised and cancelled decisions, retracted knowledge and conflicting local reports. Each run uses disposable SQLite, an explicit read grant, a fixed clock, the developer role and an 8,192-byte packet. The two conflict warnings have their own project because the interface pins them above ordinary results.
+
+The scores count only matches. The packet may still include unrelated context tagged `matched: false`. Scores average the 30 answerable queries once each. Top-1 requires a highest-grade source. Recall counts distinct relevant IDs divided by all relevant IDs for the query. Precision@3 divides by three even with missing slots. MRR@5 uses the first nonzero grade, scoring zero on a miss. nDCG@5 normalizes gains of `2^grade − 1` discounted by `log2(rank + 1)` against ideal order. Duplicate IDs occupy a slot without earning extra credit. Negative queries are scored separately.
+
+| Slice | Top-1 | Recall@3 |
+|---|---:|---:|
+| English and identifiers | 10/15 | 90.00% |
+| Russian | 6/8 | 68.75% |
+| Mixed | 5/7 | 92.86% |
+| Overall | 21/30 | 85.00% |
+
+Recall@1 was 58.33%, Recall@5 86.67%, precision@3 35.56%, MRR@5 0.8000 and nDCG@5 0.8137. Five of six negative queries had no matches. `cache poisoning` returned unrelated cache notes. `QX-4280` outranked `QX-428` for the shorter identifier. `urn-720` appeared only in metadata and was missed. The long reports matched beyond the displayed excerpt. Read the primary source before acting on a match.
+
+The audit checked all 634 returned items, including fallback context, once per query. All 632 knowledge and decision appearances resolved to their expected primary events. The other two items were local parent reports. This verifies attribution. Assessing the underlying claim still requires independent evidence. A separate complete projection of Atlas retained 40 current sources and excluded six obsolete, rejected or retracted revisions despite reversed author timestamps. Both conflicting choices remained flagged. All three unauthorized reads failed as expected, and a reader allowed both Atlas projects received no foreign item in a single-project packet. Corruption tests inject foreign or missing references, stale IDs, false provenance, altered revisions and fabricated excerpts.
+
+On 2026-12-12 with Linux x86-64, Python 3.12.16 and SQLite 3.53.1, 108 in-process calls took 178.696 ms of process CPU in total. Wall latency was 1.594 ms at p50 and 2.292 ms at p95. A separate pass peaked at 434,744 traced Python bytes. This excludes fixture setup, network transport and native SQLite allocations. The script prints a fixture digest, per-query rankings and metrics. Timings on a shared host will vary.
