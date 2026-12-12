@@ -53,6 +53,7 @@ def test_fip_postgresql_idempotency_and_atomic_nested_records():
     from fip_helpers import grant, knowledge
     from psycopg import sql
 
+    from chronicle.changes import read_page
     from chronicle.memory_service import MemoryService
 
     admin_url = os.environ["CHRONICLE_TEST_POSTGRES"]
@@ -72,6 +73,11 @@ def test_fip_postgresql_idempotency_and_atomic_nested_records():
             )
         assert all(r == results[0] for r in results)
         assert len(service.ledger.rows()) == 2
+        reader = grant("mirror", "mirror", ["read"])
+        first = read_page(service.store, reader, "game-one", None, 1)
+        assert first["has_more"] and first["items"][0]["record"] == e
+        second = read_page(service.store, reader, "game-one", first["next_cursor"], 1)
+        assert not second["has_more"] and second["items"][0]["record"] == e["knowledge"][0]
         reopened = MemoryService(Store(service.store.location))
         assert reopened.execute("append_event", arguments, grant()) == results[0]
         assert reopened.execute("search_knowledge", {"query": "deterministic physics"}, grant())[
