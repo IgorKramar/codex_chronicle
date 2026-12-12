@@ -203,3 +203,24 @@ def test_two_nodes_one_project_crash_and_replay(tmp_path, monkeypatch):
     assert len(events) == 2
     assert {e["event_id"] for e in events} == {ids[0] for ids in first}
     assert len(build_state(events)["sessions"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("field", "attribute", "bad"),
+    [
+        ("Decisions", "id", ["ADR"]),
+        ("Decisions", "supersedes", {"id": "ADR"}),
+        ("Problems", "id", {}),
+        ("Problems", "resolves", [["BUG"]]),
+    ],
+)
+def test_invalid_links_do_not_break_project_state(cfg, report, field, attribute, bad):
+    report[field][0][attribute] = bad
+    report["Problems"][0]["status"] = "Resolved"
+    item = event(cfg)
+    item.update(kind="MemoryReport", evidence="agent_reported", payload={"report": report})
+    with pytest.raises(ValueError):
+        validate_event(item)
+    # A legacy malformed claim must not make unrelated activity inaccessible.
+    state = build_state([item, event(cfg)])
+    assert len(state["sessions"]) == 1

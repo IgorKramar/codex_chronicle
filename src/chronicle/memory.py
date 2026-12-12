@@ -24,11 +24,20 @@ def validate_report(report):
             "consequences",
         } <= set(d):
             raise ValueError("Decision missing ADR fields")
+        if not isinstance(d["id"], str) or not d["id"].strip():
+            raise ValueError("Decision ID must be a nonempty string")
+        if d.get("supersedes") is not None and not isinstance(d["supersedes"], str):
+            raise ValueError("Expected superseded event ID")
         if d["status"] not in {"Proposed", "Accepted", "Superseded", "Rejected"}:
             raise ValueError("Invalid decision status")
     for p in report["Problems"]:
         if not isinstance(p, dict) or not {"id", "type", "title", "status"} <= set(p):
             raise ValueError("Problem missing fields")
+        if not isinstance(p["id"], str) or not p["id"].strip():
+            raise ValueError("Problem ID must be a nonempty string")
+        links = p.get("resolves", [])
+        if not isinstance(links, list) or not all(isinstance(link, str) for link in links):
+            raise ValueError("Expected a list of resolved event IDs")
         if p["type"] not in {
             "Bug",
             "Limitation",

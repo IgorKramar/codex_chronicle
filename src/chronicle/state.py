@@ -109,12 +109,16 @@ def build_state(events, stale_seconds=1800, clock=None):
     for collection, target in [(decisions, current_decisions), (issues, current_issues)]:
         for item in collection:
             identity = item.get("id")
-            if identity:
+            if isinstance(identity, str) and identity:
                 target.setdefault(identity, []).append(item)
     issue_states = {}
     for iid, revisions in current_issues.items():
         closed_sources = {
-            ref for r in revisions if r["status"] == "Resolved" for ref in r.get("resolves", [])
+            ref
+            for r in revisions
+            if r["status"] == "Resolved" and isinstance(r.get("resolves"), list)
+            for ref in r["resolves"]
+            if isinstance(ref, str)
         }
         unresolved = [
             r["source_event"]
@@ -130,7 +134,7 @@ def build_state(events, stale_seconds=1800, clock=None):
     conflicts = {}
     for did, revisions in current_decisions.items():
         accepted = [r for r in revisions if r["status"] == "Accepted"]
-        retired = {r.get("supersedes") for r in revisions if r.get("supersedes")}
+        retired = {r.get("supersedes") for r in revisions if isinstance(r.get("supersedes"), str)}
         active = [r for r in accepted if r["source_event"] not in retired]
         if len({json_text(r["choice"]) for r in active}) > 1:
             conflicts[did] = [r["source_event"] for r in active]
