@@ -1,6 +1,6 @@
 # Road to 1.0 · План развития
 
-[Issue #4](https://github.com/IgorKramar/codex_chronicle/issues/4) · [Verification](preview.md) · [Market analysis](landscape.md) · [Сравнение решений](landscape.ru.md)
+[Phase II · #6](https://github.com/IgorKramar/codex_chronicle/issues/6) · [0.3.0a2](phase2.md) · [Issue #4](https://github.com/IgorKramar/codex_chronicle/issues/4) · [Verification](preview.md) · [Market analysis](landscape.md) · [Сравнение решений](landscape.ru.md)
 
 | Stage and problem | Acceptance and dependencies | Result, evidence and risk |
 |---|---|---|

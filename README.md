@@ -1,10 +1,12 @@
 # Codex Chronicle
 
-[Русский](README.ru.md) · [Guide](docs/guide.md) · [API](docs/openapi.json) · [Acceptance](docs/preview.md) · [Roadmap](docs/roadmap.md)
+[Русский](README.ru.md) · [Guide](docs/guide.md) · [API](docs/openapi.json) · [Acceptance](docs/phase2.md) · [Roadmap](docs/roadmap.md)
 
 An agent session ends. The next agent needs the decision, the failing test and the evidence behind both. Chronicle keeps a local journal and builds a small, attributed handover. Teams can share approved projects through a self-hosted Collector.
 
-**0.3.0a1 · preview** by [Igor Kramar](https://github.com/IgorKramar). Python 3.11+. The local tools use the standard library. No hosted account, database server or model required.
+**0.3.0a2 · preview** by [Igor Kramar](https://github.com/IgorKramar). Python 3.11+. The local tools use the standard library. No hosted account, database server or model required.
+
+[Changes and limits](docs/phase2.md) · [Performance](docs/performance.md) · [Incremental reads](docs/integrations/COGNITOME_HANDOFF.md) · [License pending](docs/rights.md)
 
 ![Chronicle Observatory showing a synthetic retry, active sessions and recent events](docs/observatory.png)
 

@@ -40,7 +40,7 @@ Provision a different writer for each computer. Use a protected HTTPS endpoint a
 
 ## REST and MCP
 
-[OpenAPI](openapi.json) covers the 30 HTTP operations. Start with GET /v1/capabilities using a scoped Bearer header. [Examples](../contracts/fip/v1/examples/) include request and response shapes. For HTTP writes send the record body with Idempotency-Key. MCP accepts the wrapper. Keep the same principal, operation, key and body on retries. A 409 requires inspection.
+[OpenAPI](openapi.json) covers the 31 HTTP operations. Start with GET /v1/capabilities using a scoped Bearer header. [Examples](../contracts/fip/v1/examples/) include request and response shapes. For HTTP writes send the record body with Idempotency-Key. MCP accepts the wrapper. Keep the same principal, operation, key and body on retries. A 409 requires inspection.
 
 Install `python -m pip install '.[mcp]'`. Configure the host to launch the absolute path to `chronicle` with argument `mcp`, CHRONICLE_API_URL and CHRONICLE_READ_TOKEN. By default tools are read-only. For writes provision a separate FIP grant with --fip, --principal, --agent and --allow-content. Set CHRONICLE_API_TOKEN, CHRONICLE_CLIENT_ID, CHRONICLE_MCP_WRITE_ENABLED=1 and a private CHRONICLE_FIP_OUTBOX per principal. Never share a queue across identities. Inspect a blocked head before `chronicle fip-sync --retry-blocked`. Local pause does not stop independent MCP writers. [Notion](NOTION_SETUP.md) needs its own integration. Collector legacy events can be published when the destination is enabled. FIP projects require an additional allowlist.
 

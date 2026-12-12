@@ -38,7 +38,7 @@ CHRONICLE_AUTH_FILE=PRIVATE/auth.json CHRONICLE_DATABASE=PRIVATE/collector.db py
 
 ## REST и MCP
 
-[OpenAPI](openapi.json) описывает 30 HTTP-операций. Начни с GET /v1/capabilities и заголовка Bearer. При записи по HTTP передавай саму запись с Idempotency-Key. MCP принимает [обёртку](../contracts/fip/v1/examples/). При повторе сохраняй автора, операцию, ключ и содержимое. Ответ 409 требует проверки.
+[OpenAPI](openapi.json) описывает 31 HTTP-операций. Начни с GET /v1/capabilities и заголовка Bearer. При записи по HTTP передавай саму запись с Idempotency-Key. MCP принимает [обёртку](../contracts/fip/v1/examples/). При повторе сохраняй автора, операцию, ключ и содержимое. Ответ 409 требует проверки.
 
 Установи `python -m pip install '.[mcp]'`. Настрой запуск по абсолютному пути к `chronicle` с аргументом `mcp`, CHRONICLE_API_URL и CHRONICLE_READ_TOKEN. Для записи отдельно выдай права FIP с --fip, --principal, --agent и --allow-content. Задай CHRONICLE_API_TOKEN, CHRONICLE_CLIENT_ID, CHRONICLE_MCP_WRITE_ENABLED=1 и отдельный закрытый файл CHRONICLE_FIP_OUTBOX для каждого автора. До `chronicle fip-sync --retry-blocked` проверь причину отказа первой записи. Пауза местного журнала не останавливает независимых клиентов MCP. Для [Notion](NOTION_SETUP.md) нужна отдельная интеграция. После её включения обычные события Collector могут публиковаться. Для FIP дополнительно требуется список разрешённых проектов.
 

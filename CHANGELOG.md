@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0a2 · Unreleased · 2026-12-12
+
+- Retain the SQLite WAL through the application lifespan and serialize competing local batch writers. Keep durable commit, rollback, replay, redaction and authorization checks.
+- Add an optional project-scoped REST change feed with an independent Python reader. Preserve the 18 FIP v1 operations and document three producer and consumer profiles.
+- Browse older Timeline and Knowledge records with bounded, filter-bound cursors, UTC dates and bilingual recovery states.
+- Reject malformed decision and issue links. Isolate provider probes and add source checks to sustained-run evidence.
+- Add [paired measurements](docs/performance.md), a [held-out evaluation](docs/retrieval.md) and [release gates](docs/phase2.md).
+
+Обновлены запись и чтение истории, проверка источников, изолированные испытания и передача данных между приложениями. Версия остаётся предварительной.
+
 ## 0.3.0a1 · Unreleased · 2026-12-12
 
 Local Observatory, attributed context packets, isolated restore, scoped pagination, corrected session grouping and ACK handling. Read [migration notes](docs/RELEASE.md) and [verification](docs/preview.md).
