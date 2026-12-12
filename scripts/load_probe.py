@@ -1,5 +1,6 @@
 """Accelerated 13h history, not a claim of 13h wall-clock soak testing."""
 
+import argparse
 import datetime as dt
 import json
 import os
@@ -18,6 +19,9 @@ from chronicle.store import Store
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="chronicle-load-") as tmp:
         root = Path(tmp)
         cfg = initialize(root / "local")
@@ -99,9 +103,10 @@ def main():
             "sqlite_bytes": (root / "load.db").stat().st_size,
             "note": "No real 13h soak; subprocess timing includes interpreter startup. No relative Codex throughput claim.",
         }
-    Path("evidence/load-probe.json").write_text(
-        json.dumps(result, indent=2) + "\n", encoding="utf-8"
-    )
+    if args.output:
+        with args.output.open("x", encoding="utf-8") as f:
+            json.dump(result, f, indent=2)
+            f.write("\n")
     print(json.dumps(result))
 
 

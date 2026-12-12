@@ -73,7 +73,7 @@ client.flush()
 - CHRONICLE_API_TOKEN — scoped secret из OS manager/env file. При отсутствии используется CHRONICLE_READ_TOKEN.
 - CHRONICLE_FIP_OUTBOX — private local SQLite path.
 - CHRONICLE_CLIENT_ID — stable local producer ID, обязателен для writes.
-- CHRONICLE_MCP_WRITE_ENABLED=1 — явное включение трёх write tools; default 0 (11 read tools).
+- CHRONICLE_MCP_WRITE_ENABLED=1 — включает пять инструментов записи. По умолчанию доступны 13 инструментов чтения.
 
 Default endpoint https://localhost:8787 не открывает listener и не даёт доступа без token. Для локального HTTP dev задайте CHRONICLE_API_URL=http://127.0.0.1:8787 и CHRONICLE_ALLOW_LOOPBACK_HTTP=1. HTTP к не-loopback адресу отклоняется; TLS verification никогда не отключается.
 

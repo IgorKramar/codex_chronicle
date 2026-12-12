@@ -48,6 +48,8 @@ def validate_report(report):
 def record(store, cfg, project_id, session_id, report, agent_id="root", turn_id=None):
     report = validate_report(report)
     project = cfg["projects"][project_id]
+    if cfg["paused"] or project["policy"] == "exclude":
+        raise ValueError("Recording is disabled for this project")
     event = {
         "schema_version": 1,
         "event_id": str(uuid.uuid4()),

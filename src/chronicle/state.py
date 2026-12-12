@@ -6,18 +6,18 @@ from .events import now
 
 
 def session_key(e):
-    return ":".join(e[k] for k in ("computer_id", "session_id", "agent_id"))
+    return ":".join(e[k].replace(":", "%3A") for k in ("computer_id", "session_id", "agent_id"))
 
 
 def build_state(events, stale_seconds=1800, clock=None):
     clock = clock or dt.datetime.now(dt.UTC)
-    sessions: dict[str, Any] = {}
+    sessions: dict[tuple[str, ...], Any] = {}
     reports, decisions, issues, tests, files = [], [], [], [], set()
     for e in events:
         key = session_key(e)
         p = e["payload"]
         s = sessions.setdefault(
-            key,
+            (e["project_id"], e["computer_id"], e["session_id"], e["agent_id"]),
             {
                 "key": key,
                 "session_id": e["session_id"],

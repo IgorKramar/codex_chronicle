@@ -114,7 +114,7 @@ def create_app(location=None, grants=None, publisher_cfg=None):
     def events_for(grant, project_id=None):
         if project_id and not visible(grant, project_id):
             raise HTTPException(404, "Project not found")
-        return [e for e in store.events(project_id) if visible(grant, e["project_id"])]
+        return store.events(project_id, projects=grant["projects"])
 
     @app.get("/healthz", include_in_schema=False)
     def health():
@@ -175,7 +175,7 @@ def create_app(location=None, grants=None, publisher_cfg=None):
     def get_recent_activity(after: int = 0, limit: int = 100, grant=Depends(reader)):
         if after < 0 or not 1 <= limit <= 1000:
             raise HTTPException(422, "Invalid pagination")
-        items = [e for e in events_for(grant) if e["global_sequence"] > after][:limit]
+        items = store.events(projects=grant["projects"], after=after, limit=limit)
         return {"events": items, "next_after": items[-1]["global_sequence"] if items else after}
 
     @app.get("/v1/projects/{project_id}/decisions", operation_id="get_decisions", tags=["memory"])
@@ -221,7 +221,7 @@ def create_app(location=None, grants=None, publisher_cfg=None):
         return {
             "events": len(events),
             "projects": len({e["project_id"] for e in events}),
-            "sessions": len({session_key(e) for e in events}),
+            "sessions": len({(e["project_id"], session_key(e)) for e in events}),
         }
 
     from .fip_http import attach

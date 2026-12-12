@@ -98,6 +98,7 @@ def test_mcp_real_stdio_sdk_roundtrip_and_write_then_other_reader(tmp_path):
                     assert init.serverInfo.name == "chronicler-fip-v1"
                     tools = await session.list_tools()
                     assert len(tools.tools) == 18
+                    assert all((t.outputSchema or {}).get("type") == "object" for t in tools.tools)
                     caps = await session.call_tool("get_capabilities", {})
                     assert not caps.isError
                     validate("CapabilityDescriptor", caps.structuredContent)

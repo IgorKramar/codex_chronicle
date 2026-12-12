@@ -82,7 +82,7 @@ def main():
             stdout=log,
             stderr=log,
         )
-        for _ in range(100):
+        for _ in range(300):
             try:
                 request("GET", url + "/healthz")
                 return process
@@ -110,7 +110,7 @@ def main():
         server = start_server()
         while time.monotonic() - started < args.seconds:
             cycle = status["samples"]
-            if cycle % 20 == 5:
+            if cycle % 20 == 0:
                 server.terminate()
                 server.wait(timeout=10)
                 server = None
@@ -142,6 +142,9 @@ def main():
             client = FipClient(url, token, directory / "outbox.db", "soak-computer", True)
             replay = client.call("append_event", call)
             assert replay["data"].get("accepted") is True
+            # A second outbox bypasses the first client's cached ACK.
+            remote_replay = FipClient(url, token, directory / "replay.db", "second", True)
+            assert remote_replay.call("append_event", call) == replay
             status["generated_events"] += 1
             status.update(
                 samples=cycle + 1,

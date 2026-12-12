@@ -46,6 +46,15 @@ class FipClient:
                 method, self.url + path + ("?" + urlencode(query) if query else ""), headers=headers
             )
         validate(operation + "Response", result)
+        if operation in WRITE_TYPES:
+            record = args["record"]
+            if (
+                any(result[k] != record[k] for k in ("project_id", "request_id"))
+                or any(result["data"][k] != record[k] for k in ("record_id", "revision"))
+                or result["data"]["accepted"] is not True
+            ):
+                # The destination may have committed the original request.
+                raise TransportError()
         if len(json.dumps(result, ensure_ascii=False).encode()) > args.get(
             "max_response_bytes", 131072
         ):
@@ -128,6 +137,8 @@ class FipClient:
                 "SELECT * FROM fip_outbox WHERE endpoint=? AND client_id=? AND operation=? AND key=?",
                 identity,
             ).fetchone()
+        if row["state"] == "delivered":
+            return json.loads(row["response"])
         if row["state"] == "blocked":
             raise ApiFault(
                 "delivery_blocked",
@@ -145,10 +156,17 @@ class FipClient:
                 min(3600, 2 ** min(row["attempts"] + 1, 12)) * random.uniform(0.8, 1.2),
             )
             with self.store.connect() as c:
-                c.execute(
-                    "UPDATE fip_outbox SET state=?,attempts=attempts+1,next_attempt=? WHERE endpoint=? AND client_id=? AND operation=? AND key=?",
+                updated = c.execute(
+                    "UPDATE fip_outbox SET state=?,attempts=attempts+1,next_attempt=? WHERE endpoint=? AND client_id=? AND operation=? AND key=? AND state='pending'",
                     ("pending" if retryable else "blocked", time.time() + delay, *identity),
                 )
+                if updated.rowcount == 0:
+                    current = c.execute(
+                        "SELECT response FROM fip_outbox WHERE endpoint=? AND client_id=? AND operation=? AND key=? AND state='delivered'",
+                        identity,
+                    ).fetchone()
+                    if current:
+                        return json.loads(current["response"])
             if not retryable:
                 raise ApiFault(
                     "delivery_blocked",

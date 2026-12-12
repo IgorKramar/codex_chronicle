@@ -3,12 +3,17 @@
 import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import pytest
 from conftest import event
 
 from chronicle.store import Store
+
+
+def database_url(parsed, db):
+    # urlunsplit drops // on socket-only PostgreSQL URLs, accidentally selecting SQLite.
+    return f"{parsed.scheme}://{parsed.netloc}/{db}?{parsed.query}".rstrip("?")
 
 
 @pytest.mark.skipif(
@@ -24,8 +29,9 @@ def test_postgresql_concurrent_store_and_dedupe(cfg):
     with psycopg.connect(admin_url, autocommit=True) as admin:
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(db)))
     try:
-        url = urlunsplit(parsed._replace(path="/" + db))
+        url = database_url(parsed, db)
         store = Store(url)
+        assert store.postgres
         events = [event(cfg, session=f"session-{i}") for i in range(100)]
         with ThreadPoolExecutor(max_workers=8) as pool:
             list(pool.map(lambda e: store.append([e], True), events * 2))
@@ -55,7 +61,8 @@ def test_fip_postgresql_idempotency_and_atomic_nested_records():
     with psycopg.connect(admin_url, autocommit=True) as admin:
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(db)))
     try:
-        service = MemoryService(Store(urlunsplit(parsed._replace(path="/" + db))))
+        service = MemoryService(Store(database_url(parsed, db)))
+        assert service.store.postgres
         e = external_event()
         e["knowledge"] = [knowledge(e["record_id"])]
         arguments = {"record": e, "idempotency_key": "pg-fip-same-key"}

@@ -1,13 +1,15 @@
-include README.md CHANGELOG.md CHATGPT_INTEGRATION.md ACCEPTANCE_STATUS.md openapi.yaml requirements-*.lock
-recursive-include docs *.md *.json
+include README.ru.md README.en.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md README.md CHANGELOG.md CHATGPT_INTEGRATION.md ACCEPTANCE_STATUS.md openapi.yaml requirements-*.lock
+recursive-include docs *.md *.json *.png
 recursive-include plugin *.json *.py *.md
 recursive-include scripts *.py *.sh *.ps1
 recursive-include deploy *
 recursive-include tests *.py
-recursive-include evidence *.md *.json *.xml
 recursive-include src/chronicle/assets *
 
 recursive-include .github *.yml
 
 recursive-include contracts *.json *.md
 recursive-include packages/fip-contracts *.py *.json *.toml *.md
+prune packages/fip-contracts/build
+prune packages/fip-contracts/dist
+global-exclude *.pyc

@@ -141,6 +141,8 @@ def validate_event(event):
     if set(event) - allowed or event.get("schema_version") != 1:
         raise ValueError("Unsupported event schema")
     for key in ("event_id", "computer_id", "session_id", "agent_id", "project_id", "worktree_id"):
+        if not isinstance(event[key], str):
+            raise ValueError("String identifier required")
         identifier(event[key])
     if event["kind"] not in HOOKS + ["Checkpoint", "MemoryReport", "GitSnapshot"]:
         raise ValueError("Unsupported kind")
@@ -178,19 +180,38 @@ def validate_event(event):
     if set(event["payload"]) - allowed_payload:
         raise ValueError("Unknown payload field")
     p = event["payload"]
-    if "exit_code" in p and type(p["exit_code"]) is not int:
-        raise ValueError("exit_code must be an integer")
+    if event.get("turn_id") is not None:
+        if not isinstance(event["turn_id"], str):
+            raise ValueError("String turn ID required")
+        identifier(event["turn_id"])
+    numbers = {"exit_code", "input_bytes", "output_bytes", "source_idle_seconds", "count"}
+    for field, value in p.items():
+        if field in numbers:
+            if type(value) is not int:
+                raise ValueError("Integer metadata required")
+        elif field not in {"files", "report"} and not isinstance(value, str):
+            raise ValueError("String metadata required")
+    if "report" in p and event["kind"] != "MemoryReport":
+        raise ValueError("Reports require an explicit MemoryReport")
     if p.get("test_status", "Unknown") not in {"Unknown", "Passed", "Failed"}:
         raise ValueError("Invalid test status")
     if p.get("test_status") in {"Passed", "Failed"} and (
         "exit_code" not in p or not p.get("test_runner") or p.get("execution_status") != "completed"
     ):
         raise ValueError("Test claim lacks completed execution")
+    if p.get("test_status") in {"Passed", "Failed"} and (p["test_status"] == "Passed") != (
+        p["exit_code"] == 0
+    ):
+        raise ValueError("Test status disagrees with exit code")
     if "files" in p and (
         not isinstance(p["files"], list) or not all(isinstance(f, str) for f in p["files"])
     ):
         raise ValueError("Invalid file list")
-    if set(event["project"]) - {"name", "remote"}:
+    if (
+        not isinstance(event["project"], dict)
+        or set(event["project"]) - {"name", "remote"}
+        or not all(isinstance(v, str) for v in event["project"].values())
+    ):
         raise ValueError("Unknown project field")
     if event["kind"] == "MemoryReport":
         from .memory import validate_report

@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,8 +24,15 @@ def main():
 
         core = environment("core")
         wheel_dir = Path(os.environ.get("CHRONICLE_WHEEL_DIR", ROOT / "dist"))
-        wheel = wheel_dir / "codex_chronicle-0.2.0-py3-none-any.whl"
-        contracts = wheel_dir / "fip_contracts-1.0.0-py3-none-any.whl"
+        package = ROOT / "packages" / "fip-contracts"
+
+        def version(path):
+            with (path / "pyproject.toml").open("rb") as stream:
+                return tomllib.load(stream)["project"]["version"]
+
+        wheel = wheel_dir / f"codex_chronicle-{version(ROOT)}-py3-none-any.whl"
+        contract_dir = Path(os.environ.get("CHRONICLE_WHEEL_DIR", package / "dist"))
+        contracts = contract_dir / f"fip_contracts-{version(package)}-py3-none-any.whl"
         subprocess.run(
             [str(core), "-m", "pip", "install", "--no-deps", str(wheel)],
             check=True,
@@ -76,12 +84,12 @@ assert schema()['$id']=='urn:fip:v1'
             "standalone_fip_contracts_without_chronicle": "passed",
             "bundled_schemas_and_examples": "passed",
             "memory_core_without_http_mcp_notion_imports": "passed",
-            "version": "0.2.0",
-            "contract_version": "1.0.0",
+            "version": version(ROOT),
+            "contract_version": version(package),
         }
-        Path(
-            os.environ.get("CHRONICLE_PROBE_EVIDENCE", ROOT / "evidence/fip-package-probe.json")
-        ).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        if destination := os.environ.get("CHRONICLE_PROBE_EVIDENCE"):
+            with Path(destination).open("x", encoding="utf-8") as output:
+                output.write(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result))
 
 

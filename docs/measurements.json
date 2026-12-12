@@ -1,0 +1,144 @@
+{
+  "load0": {
+    "events": 25000,
+    "replayed_deliveries": 25000,
+    "computers": 8,
+    "simulated_history_hours": 13,
+    "wall_clock_soak_hours": 0,
+    "insert_and_replay_seconds": 121.121,
+    "projection_seconds": 0.244,
+    "hook_capture_ms_p50": 90.939,
+    "hook_capture_ms_p95": 854.01,
+    "hook_process_ms_p50": 107.613,
+    "hook_process_ms_p95": 352.193,
+    "sqlite_bytes": 22814720,
+    "note": "No real 13h soak; subprocess timing includes interpreter startup. No relative Codex throughput claim."
+  },
+  "load1": {
+    "events": 25000,
+    "replayed_deliveries": 25000,
+    "computers": 8,
+    "simulated_history_hours": 13,
+    "wall_clock_soak_hours": 0,
+    "insert_and_replay_seconds": 67.151,
+    "projection_seconds": 0.291,
+    "hook_capture_ms_p50": 32.267,
+    "hook_capture_ms_p95": 81.946,
+    "hook_process_ms_p50": 72.844,
+    "hook_process_ms_p95": 462.612,
+    "sqlite_bytes": 22814720,
+    "note": "No real 13h soak; subprocess timing includes interpreter startup. No relative Codex throughput claim."
+  },
+  "perf0": {
+    "events": 2000,
+    "http_body_bytes": 766520,
+    "ingest_per_s": 281.24,
+    "batch_p50_ms": 315.015,
+    "get_p50_ms": {
+      "/v1/activity?after=1900&limit=10": 55.501,
+      "/v1/memory/search?project_id=p1&query=SessionStart&limit=10": 67.003
+    },
+    "reopen_count_ms": 0.794,
+    "cpu_s": 1.5,
+    "peak_rss_kib": 76128,
+    "db_bytes": 1572864
+  },
+  "perf1": {
+    "events": 2000,
+    "http_body_bytes": 766520,
+    "ingest_per_s": 144.88,
+    "batch_p50_ms": 318.413,
+    "get_p50_ms": {
+      "/v1/activity?after=1900&limit=10": 42.962,
+      "/v1/memory/search?project_id=p1&query=SessionStart&limit=10": 65.508
+    },
+    "reopen_count_ms": 0.794,
+    "cpu_s": 1.42,
+    "peak_rss_kib": 78868,
+    "db_bytes": 1568768
+  },
+  "perf2": {
+    "events": 2000,
+    "http_body_bytes": 766520,
+    "ingest_per_s": 197.59,
+    "batch_p50_ms": 144.451,
+    "get_p50_ms": {
+      "/v1/activity?after=1900&limit=10": 53.067,
+      "/v1/memory/search?project_id=p1&query=SessionStart&limit=10": 66.044
+    },
+    "reopen_count_ms": 0.806,
+    "cpu_s": 1.31,
+    "peak_rss_kib": 76324,
+    "db_bytes": 1572864
+  },
+  "perf3": {
+    "events": 2000,
+    "http_body_bytes": 766520,
+    "ingest_per_s": 146.69,
+    "batch_p50_ms": 469.98,
+    "get_p50_ms": {
+      "/v1/activity?after=1900&limit=10": 42.992,
+      "/v1/memory/search?project_id=p1&query=SessionStart&limit=10": 67.971
+    },
+    "reopen_count_ms": 1.099,
+    "cpu_s": 1.17,
+    "peak_rss_kib": 75616,
+    "db_bytes": 1568768
+  },
+  "perf4": {
+    "events": 2000,
+    "http_body_bytes": 766520,
+    "ingest_per_s": 464.64,
+    "batch_p50_ms": 167.036,
+    "get_p50_ms": {
+      "/v1/activity?after=1900&limit=10": 54.507,
+      "/v1/memory/search?project_id=p1&query=SessionStart&limit=10": 64.51
+    },
+    "reopen_count_ms": 0.817,
+    "cpu_s": 1.27,
+    "peak_rss_kib": 76748,
+    "db_bytes": 1576960
+  },
+  "perf5": {
+    "events": 2000,
+    "http_body_bytes": 766520,
+    "ingest_per_s": 728.32,
+    "batch_p50_ms": 137.49,
+    "get_p50_ms": {
+      "/v1/activity?after=1900&limit=10": 42.971,
+      "/v1/memory/search?project_id=p1&query=SessionStart&limit=10": 69.541
+    },
+    "reopen_count_ms": 0.818,
+    "cpu_s": 1.16,
+    "peak_rss_kib": 76104,
+    "db_bytes": 1572864
+  },
+  "pgevidence": {
+    "postgres_backup_restore": "passed",
+    "events_restored": 1,
+    "fip_records_restored": 2,
+    "fip_idempotency_restored": true,
+    "uncertain_write_fence_restored": true,
+    "replay_deduplicated": true,
+    "backup_bytes": 10313,
+    "backup_sha256": "d9f9f568657edf196d7e645ebe6ed5d00767af36afb1c96a448d2d3e5e48fb55"
+  },
+  "smoke/status.json": {
+    "cpu_seconds": 0.8,
+    "duplicate_free": true,
+    "elapsed_seconds": 51.652,
+    "finished_at": "2026-12-12T04:25:40.572666+00:00",
+    "generated_events": 14,
+    "notion": "not tested; dedicated credential absent",
+    "outage_queue_checks": 1,
+    "peak_rss_platform_units": 42268,
+    "qualifies_for_12h": false,
+    "restarts": 1,
+    "samples": 14,
+    "started_at": "2026-12-12T04:24:48.920256+00:00",
+    "status": "SmokePassed",
+    "target_seconds": 45,
+    "updated_at": "2026-12-12T04:25:40.274587+00:00"
+  },
+  "legend": "load0 and even perf runs use b245540. load1 and odd perf runs use preview code. See preview.md."
+}
