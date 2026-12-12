@@ -90,3 +90,30 @@ def test_size_and_bad_payload(cfg, tmp_path):
     h = {"Authorization": "Bearer write"}
     assert c.post("/v1/events", content=b"x" * 1_000_001, headers=h).status_code == 413
     assert c.post("/v1/events", json={"events": [{}]}, headers=h).status_code == 422
+
+
+def test_collector_wal_lifetime_and_atomic_rejections(cfg, tmp_path):
+    from chronicle.store import Store
+
+    app, client = setup(cfg, tmp_path)
+    path = tmp_path / "collector.db"
+    wal = tmp_path / "collector.db-wal"
+    headers = {"Authorization": "Bearer write"}
+    first, second = event(cfg), event(cfg)
+    with client:
+
+        def post(*items):
+            return client.post("/v1/events", json={"events": items}, headers=headers)
+
+        assert post(first).status_code == 200
+        assert wal.exists() and wal.stat().st_size > 0
+        with app.state.store.connect() as c:
+            assert c.execute("PRAGMA synchronous").fetchone()[0] == 2
+            assert c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert post(second, {**first, "project_id": "denied"}).status_code == 403
+        assert post(second, {**first, "session_id": "different"}).status_code == 409
+        assert post(second, {**first, "event_id": "secret-syntheticvalue1234"}).status_code == 422
+        assert post(first).json()["accepted"] == [first["event_id"]]
+        assert Store(path).stats() == {"total": 1, "pending": 0}
+    assert not wal.exists()
+    assert Store(path).stats()["total"] == 1
