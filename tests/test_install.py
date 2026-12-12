@@ -20,3 +20,24 @@ class LocalInstallTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_redirected_cli_output_is_utf8_under_legacy_code_page(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "CHRONICLE_HOME": str(tmp_path / "local"), "PYTHONIOENCODING": "cp1252"}
+
+    def run(*args):
+        return json.loads(
+            subprocess.check_output([sys.executable, "-m", "chronicle.cli", *args], env=env).decode(
+                "utf-8"
+            )
+        )
+
+    run("init")
+    prepared = run("install", "--prepare-only")
+    assert prepared["prepared_only"]
+    assert "Проверьте" in prepared["next"]

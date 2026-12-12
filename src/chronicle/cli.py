@@ -104,6 +104,10 @@ def parser():
 
 
 def main(argv=None):
+    # Redirected Windows output otherwise defaults to the system code page.
+    # Preserve the UTF-8 CLI wire format even with Python isolated mode (-I).
+    if argv is None and (configure := getattr(sys.stdout, "reconfigure", None)):
+        configure(encoding="utf-8")
     a = parser().parse_args(argv)
     if a.command == "mcp":
         from .mcp_server import main as mcp_main
